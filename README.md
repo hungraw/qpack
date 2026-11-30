@@ -1,6 +1,8 @@
 # Qpack
 
-Lucky red packets on QoreChain. Drop some QOR in a packet, and anyone who finds it can open it for a random share. Each share is drawn by Qtum'd, so nobody, including the sender, knows how big it is until it lands.
+Red packets with random shares on QoreChain.
+
+Drop some QOR in a packet, and anyone who finds it can grab a share of what is left. Each share is drawn by Qtum'd, so nobody, including the sender, knows how big it is until it lands.
 
 Built for the Quantum Pass category of [Build Before Q-Day](https://build.qorechain.io). Work in progress.
 
