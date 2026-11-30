@@ -1,58 +1,46 @@
-# QoreChain full-stack web starter
+# Qpack
 
-A minimal [Vite](https://vitejs.dev) + React + TypeScript dApp that uses
-[`@qorechain/sdk`](https://github.com/qorechain/qorechain-sdk) to:
+Lucky red packets on QoreChain. Drop some QOR in a packet, and anyone who finds it can open it for a random share. Nobody, including the sender, knows how big a share is until it lands, and once a packet is dropped nobody can take it back.
 
-- connect to QoreChain testnet (`createClient`),
-- read a native balance for an address you enter, and
-- read the tokenomics overview (`qor_getTokenomicsOverview`).
+Built for the Quantum Pass category of [Build Before Q-Day](https://build.qorechain.io). Work in progress.
 
-## Prerequisites
+## How it plays
 
-- **Node.js >= 20**.
-- A reachable QoreChain **REST** endpoint (`VITE_QORE_REST_URL`) for balances and
-  an **EVM JSON-RPC** endpoint (`VITE_QORE_EVM_RPC_URL`) for the `qor_*`
-  namespace. Both default to localhost. Point them at a testnet
-  (`qorechain-diana`) or mainnet (`qorechain-vladi`) node, or a local node.
+- **Drop a packet.** Fund it from QoreX, pick how long it stays open (10 minutes, 1 hour or 6 hours), and optionally lock it.
+- **Grab.** Each grab takes 5 to 30% of what is left, drawn by [Qtum'd](https://github.com/hungraw/qtum) about 8 seconds later. Early grabbers tend to get more.
+- **Locks.** Password, riddle, maths, emoji rebus or hidden word. Locks are a fun guard, not security.
+- **Sponsored packets.** Every grab has a 1 in 10 chance of a sponsored next packet, worth a random amount up to 10% of the common pot.
+- **Leaderboard.** Biggest single grab, most grabbed, most given.
+- One grab per wallet per packet. No sign-in: your wallet lives in the browser.
 
-## Setup & run
+## What makes it QoreChain
 
-```sh
-pnpm install
-cp .env.example .env   # the scaffolder already does this for you
-pnpm dev               # http://localhost:5173
-```
+A packet is not a deposit in a contract. Each packet is its own wallet, and the money stays there until someone grabs it.
 
-Configure endpoints in `.env` (only `VITE_`-prefixed vars are exposed to the
-browser):
+- The packet wallet delegates to a small contract with **EIP-7702**, which QoreChain only accepts with the wallet's **post-quantum (ML-DSA-87) consent**.
+- It then opens its own **EVM authorisation window**, a post-quantum signed limit on how much may leave, how many times, and until which block. Value can only leave a delegated wallet while its window is open.
+- Then the browser **forgets the key**. Nobody, including the sender, can close the window early or take the gift back.
+- At the deadline anything left is swept to the common pot, which pays for sponsored packets. Nothing is lost and nothing returns to the sender.
 
-| Variable               | Purpose                | Default                 |
-| ---------------------- | ---------------------- | ----------------------- |
-| `VITE_QORE_REST_URL`     | Native REST (balances) | `/lcd` (the dev server proxy) |
-| `QORE_REST_PROXY_TARGET` | Where `/lcd` goes      | the chosen network's REST     |
-| `VITE_QORE_EVM_RPC_URL`  | EVM JSON-RPC (`qor_*`) | the chosen network's EVM RPC  |
+## Quantum Pass checklist
 
-The public REST API sends no CORS headers, so the browser reaches it through the
-Vite dev and preview servers (`/lcd`, see `vite.config.ts`). For production,
-serve the app behind a proxy that forwards `/lcd` the same way.
+| Requirement | Where |
+| --- | --- |
+| Started from `create-qorechain-dapp` (fullstack-web) | first commit |
+| Connects QoreX | funding a packet |
+| Hybrid-signed transaction | the QoreX funding send |
+| Deployed on testnet | addresses below (to come) |
 
-## Build / type-check
+## Status
 
-```sh
-pnpm typecheck   # tsc --noEmit
-pnpm build       # type-check + vite build
-```
+- Mechanics tested live on testnet (results to come).
+- App, contracts and site: in progress.
 
-## Using `@qorechain/sdk` before it is published
+## Credits
 
-`@qorechain/sdk` is published to npm - once published, `pnpm install` just
-works. Until then, scaffold with the CLI's `--local` flag to rewrite the
-dependency to a `file:` link into the SDK monorepo, after building the workspace
-packages:
+- Scaffolded with [create-qorechain-dapp](https://www.npmjs.com/package/create-qorechain-dapp) (fullstack-web template) and built on [`@qorechain/sdk`](https://github.com/qorechain/qorechain-sdk).
+- Randomness from [Qtum'd](https://github.com/hungraw/qtum), used as an outside service.
 
-```sh
-# at the qorechain-sdk monorepo root
-pnpm -r build
-# then scaffold with --local
-npx create-qorechain-dapp my-dapp --template fullstack-web --local
-```
+## Licence
+
+MIT
