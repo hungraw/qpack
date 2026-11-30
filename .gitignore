@@ -7,3 +7,4 @@ dist/
 contracts/out/
 contracts/cache/
 *.env
+contracts/node_modules/
