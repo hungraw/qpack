@@ -1,6 +1,6 @@
 # Qpack
 
-Lucky red packets on QoreChain. Drop some QOR in a packet, and anyone who finds it can open it for a random share. Nobody, including the sender, knows how big a share is until it lands, and once a packet is dropped nobody can take it back.
+Lucky red packets on QoreChain. Drop some QOR in a packet, and anyone who finds it can open it for a random share. Each share is drawn by Qtum'd, so nobody, including the sender, knows how big it is until it lands.
 
 Built for the Quantum Pass category of [Build Before Q-Day](https://build.qorechain.io). Work in progress.
 
@@ -19,7 +19,7 @@ A packet is not a deposit in a contract. Each packet is its own wallet, and the 
 
 - The packet wallet delegates to a small contract with **EIP-7702**, which QoreChain only accepts with the wallet's **post-quantum (ML-DSA-87) consent**.
 - It then opens its own **EVM authorisation window**, a post-quantum signed limit on how much may leave, how many times, and until which block. Value can only leave a delegated wallet while its window is open.
-- Then the browser **forgets the key**. Nobody, including the sender, can close the window early or take the gift back.
+- Then the browser **drops the key**, so the window stays open until the deadline and the sender cannot close it early.
 - At the deadline anything left is swept to the common pot, which pays for sponsored packets. Nothing is lost and nothing returns to the sender.
 
 ## Quantum Pass checklist
