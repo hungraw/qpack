@@ -2,7 +2,7 @@
 
 Red packets with random shares on QoreChain.
 
-Drop some QOR in a packet, and anyone who finds it can grab a share of what is left. Each share is drawn by Qtum'd, so nobody, including the sender, knows how big it is until it lands.
+Drop some QOR in a packet, and anyone who finds it can grab a share of what is left. Each share is drawn at random by Qtum'd (verifiable randomness on QoreChain), so even the sender cannot tell how big it will be.
 
 Built for the Quantum Pass category of [Build Before Q-Day](https://build.qorechain.io). Work in progress.
 
