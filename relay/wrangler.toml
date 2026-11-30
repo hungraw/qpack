@@ -1,0 +1,32 @@
+name = "qpack-relay"
+account_id = "0ced8e5cafce7bb8aba5364972f62e52"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# Sweeps closed packets and keeps the relay's window open.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+RPC_URL = "https://evm-testnet.qore.host"
+REST_URL = "https://api-testnet.qore.host"
+QTUMD = "0xb6EAFf4a525E711Cb90bf9DD57c389390a748386"
+POT = "0x13f6aa83e2d869f7c59fb3e35c167d2d8c26a3a6"
+PACKET_CODE = "0x7348F1C0B9ffcd4DF31AbdbfD10306dEB41C3Cf3"
+DEPLOY_BLOCK = "11041842"
+RELAY_COSMOS = "qor12v9qy4nyk8qynpvxd6r28m7vcfaw8csqj9hec0"
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relay"]
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1002"
+simple = { limit = 20, period = 60 }

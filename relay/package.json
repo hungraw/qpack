@@ -1,0 +1,18 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@qorechain/sdk": "0.14.0",
+    "cosmjs-types": "0.11.0",
+    "viem": "2.58.7"
+  },
+  "devDependencies": {
+    "wrangler": "4.160.1",
+    "@noble/hashes": "1.8.0",
+    "@noble/post-quantum": "0.7.1"
+  }
+}
