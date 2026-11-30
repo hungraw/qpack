@@ -11,3 +11,7 @@ contracts/node_modules/
 relay/node_modules/
 relay/.wrangler/
 relay/.dev.vars*
+.impeccable/previews/
+.impeccable/shots/
+.impeccable/decision.json
+.impeccable/config.local.json
