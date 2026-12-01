@@ -88,16 +88,14 @@ export async function ensureKey(a) {
 export const sendQor = async (from, to, qor) =>
   sendNative(from, [(await sdk()).msg.bank.send({ fromAddress: from.cosmos, toAddress: to, amount: [{ denom: 'uqor', amount: String(Math.round(qor * 1e6)) }] })], { gas: 400_000 });
 
-/** Accepts a 0x or qor1 address and gives the native one. */
-export const nativeAddress = async (s) => ((await import('viem')).isAddress(s) ? (await sdk()).hexToBech32(s, 'qor') : /^qor1[02-9ac-hj-np-z]{38}$/.test(s) ? s : null);
-
 export const balanceOf = async (evm) => wei(await rpc('eth_getBalance', [evm, 'latest']));
 
-/** This browser's wallet, made on first visit. */
-export async function myWallet() {
+/** This browser's wallet; with create, a new one is made if there is none. */
+export async function myWallet(create) {
   const { generateMnemonic, deriveUnifiedAccount } = await sdk();
   let words = null;
   try { words = localStorage.getItem('qp-words'); } catch {}
+  if (!words && !create) return null;
   if (!words) {
     words = generateMnemonic(256);
     try { localStorage.setItem('qp-words', words); } catch {}

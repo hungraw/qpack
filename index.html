@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Qpack</title>
-<script>qpHead=fetch('https://evm-testnet.qore.host',{method:'POST',headers:{'content-type':'application/json'},body:'{"jsonrpc":"2.0","id":0,"method":"eth_blockNumber"}'}).then(r=>r.json()).then(r=>r.result,()=>null)</script>
+<script>try{localStorage.getItem('qp-words')||document.documentElement.classList.add('nowallet')}catch{}qpHead=fetch('https://evm-testnet.qore.host',{method:'POST',headers:{'content-type':'application/json'},body:'{"jsonrpc":"2.0","id":0,"method":"eth_blockNumber"}'}).then(r=>r.json()).then(r=>r.result,()=>null)</script>
 <meta name="description" content="Red packets with random shares on QoreChain. Grab a share from the tree, or drop a packet of your own.">
 <meta property="og:title" content="Qpack">
 <meta property="og:description" content="Red packets with random shares on QoreChain. Grab a share from the tree, or drop a packet of your own.">
@@ -37,7 +37,7 @@ nav{display:flex;gap:28px;align-items:center;font-size:14px}
 nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 .wallet{position:relative;display:flex;align-items:center;gap:5px;font:inherit;color:inherit;border:0;background:none;cursor:pointer;font-variant-numeric:tabular-nums;padding:6px 10px;margin:-6px -10px;border-radius:8px;transition:background .6s}
 .wallet:hover,.wallet[aria-expanded=true]{background:color-mix(in oklab,var(--ink),transparent 92%)}
-.wallet svg{transition:rotate .3s}.wallet[aria-expanded=true] svg{rotate:180deg}
+.wallet .hw{display:contents}.wallet .nw,.nowallet .wallet .hw,.nowallet .wallet svg{display:none}.nowallet .wallet .nw{display:inline}.wallet svg{transition:rotate .3s}.wallet[aria-expanded=true] svg{rotate:180deg}
 .wallet.landed{background:var(--credit-tint);animation:credit 1.2s cubic-bezier(.16,1,.3,1)}
 .wallet.landed b{color:var(--credit)}
 @keyframes credit{20%{scale:1.08}}
@@ -83,7 +83,7 @@ nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-
 .addr code.blur{filter:blur(5px);user-select:none}
 .addr .icon-btn{flex:none;width:30px;height:30px;color:var(--soft);border-color:color-mix(in oklab,var(--ink),transparent 80%)}
 .addr .icon-btn:hover{transform:none;background:color-mix(in oklab,var(--ink),transparent 92%)}
-.amt{display:flex;gap:6px}.amt input{flex:1}
+.amt{display:flex;gap:6px;position:relative}.amt input{flex:1}.pane .amt{margin-top:10px}.pane .amt input{padding-right:52px;margin:0}.pane .quick{margin-top:0}
 .amt button{height:42px;padding:0 12px;border-radius:6px;border:var(--field-border);background:var(--card);font:inherit;font-size:13px;color:var(--soft);cursor:pointer}
 .hint{margin:8px 0 0;font-size:12px;line-height:1.45;color:var(--soft)}.hint.bad{color:var(--red)}.hint.ok{color:var(--credit)}
 .go{width:100%;margin-top:10px;padding:10px;border:0;border-radius:8px;background:var(--ink);color:var(--card);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
@@ -118,7 +118,7 @@ nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-
 .make input{padding:9px 12px;color:var(--ink);background:var(--field);border:var(--field-border);font-size:15px}
 .make input::placeholder{color:var(--faint)}
 .make .amt{position:relative}.make .amt input{font:400 24px/1 var(--display-family);padding:8px 56px 8px 12px;font-variant-numeric:tabular-nums}
-.make .unit{position:absolute;right:12px;top:50%;translate:0 -50%;font-size:13px;color:var(--soft)}
+.unit{position:absolute;right:12px;top:50%;translate:0 -50%;font-size:13px;color:var(--soft)}
 .quick{display:flex;gap:6px;margin-top:8px}
 .quick button,.seg button{flex:1;padding:7px 0;border-radius:7px;border:1px solid color-mix(in oklab,var(--ink),transparent 82%);background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;transition:background .2s,color .2s}
 .quick button:hover,.seg button:hover{background:color-mix(in oklab,var(--ink),transparent 93%)}
@@ -278,7 +278,7 @@ body{background:linear-gradient(#aeb9c0,#d4d8d6 55%,#dcdcd6)}
 <section class="plain" id="plain" aria-label="Open packets"><h2>Open packets</h2><p class="hint">This browser can't draw the tree, so the packets are listed here.</p><ol></ol></section>
 <header class="top">
   <a class="logo" href="#" aria-label="Qpack"><svg width="76" height="48" viewBox="0 0 76 48"><text x="2" y="34" font-family="Instrument Serif" font-size="44" fill="#1c1f22">q<tspan font-style="italic">p</tspan></text><g transform="translate(62 12)" fill="#c4122f"><circle r="3.2" cx="0" cy="-4"/><circle r="3.2" cx="3.8" cy="-1.2"/><circle r="3.2" cx="2.4" cy="3.3"/><circle r="3.2" cx="-2.4" cy="3.3"/><circle r="3.2" cx="-3.8" cy="-1.2"/><circle r="1.6" fill="#f3e1a6"/></g></svg></a>
-  <nav><button class="sound" id="sound" aria-pressed="false" aria-label="Sound"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7v4h3l4 3V4L5 7z"/><path class="on" d="M12 6.5a3.5 3.5 0 0 1 0 5M14 4.5a6.5 6.5 0 0 1 0 9"/><path class="off" d="M12.5 7l4 4m0-4l-4 4"/></svg><span>Sound</span></button><a href="https://github.com/hungraw/qpack#how-it-plays" target="_blank" rel="noopener">How it works</a><button class="wallet" id="wallet" aria-expanded="false" aria-controls="purse">Wallet <b id="bal">0.000</b> QOR<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3"/></svg></button></nav>
+  <nav><button class="sound" id="sound" aria-pressed="false" aria-label="Sound"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7v4h3l4 3V4L5 7z"/><path class="on" d="M12 6.5a3.5 3.5 0 0 1 0 5M14 4.5a6.5 6.5 0 0 1 0 9"/><path class="off" d="M12.5 7l4 4m0-4l-4 4"/></svg><span>Sound</span></button><a href="https://github.com/hungraw/qpack#how-it-plays" target="_blank" rel="noopener">How it works</a><button class="wallet" id="wallet" aria-expanded="false" aria-controls="purse"><span class="nw">Create wallet</span><span class="hw">Wallet <b id="bal">0.000</b> QOR</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3"/></svg></button></nav>
 </header>
 <h1 class="tag"><span class="sr">Red packets with random shares on QoreChain.</span><svg viewBox="0 0 1000 250" aria-hidden="true"><path id="arc1" d="M 70 215 Q 500 -15 930 215" fill="none"/><path id="arc2" d="M 300 214 Q 500 128 700 214" fill="none"/><text class="l1"><textPath href="#arc1" startOffset="50%" text-anchor="middle">Red packets with <tspan class="it">random</tspan> shares</textPath></text><text class="l2"><textPath href="#arc2" startOffset="50%" text-anchor="middle">on <tspan class="qc">QoreChain</tspan>.</textPath></text></svg></h1>
 <p class="powered">Powered by <b>QoreChain</b></p>
@@ -295,9 +295,10 @@ body{background:linear-gradient(#aeb9c0,#d4d8d6 55%,#dcdcd6)}
   <header><h2>Wallet</h2><button class="icon-btn" id="purseClose" aria-label="Close wallet"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
   <div class="bal"><span id="bal2">0.000</span><small>QOR</small></div>
   <p class="net">Testnet QOR</p>
-  <div class="acts"><button data-pane="dep" aria-expanded="false">Deposit</button><button data-pane="wd" aria-expanded="false">Withdraw</button><button data-pane="key" aria-expanded="false">Export</button></div>
-  <div class="pane" id="dep" hidden><span class="lbl">Your address</span><div class="addr"><code id="addr"></code><button class="icon-btn" data-copy="addr" aria-label="Copy address"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div><p class="hint" id="depMsg">Send testnet QOR here from any wallet, or get some free from the <a href="https://dashboard.qorechain.io/faucet" target="_blank" rel="noopener">faucet</a>. It shows up in a few seconds.</p><button class="go ghost" type="button" id="qorex">Deposit from QoreX</button><div class="amt" id="qxRow" hidden><input id="qxAmt" inputmode="decimal" value="5" aria-label="Amount from QoreX"><button type="button" id="qxGo">Send</button></div></div>
-  <form class="pane" id="wd" hidden><label class="lbl" for="wdTo">To address</label><input id="wdTo" placeholder="qor1… or 0x…" autocomplete="off" spellcheck="false"><label class="lbl" for="wdAmt">Amount</label><div class="amt"><input id="wdAmt" inputmode="decimal" placeholder="0.000"><button type="button" id="wdMax">Max</button></div><p class="hint" id="wdMsg"></p><button class="go" type="submit">Withdraw</button></form>
+  <div class="acts"><button data-pane="dep" aria-expanded="false" id="depBtn">Connect QoreX</button><button data-pane="wd" aria-expanded="false">Withdraw</button><button data-pane="key" aria-expanded="false">Export</button></div>
+  <p class="hint" id="qxMsg" hidden></p>
+  <form class="pane" id="dep" hidden><div class="quick"><button type="button" data-q="1">1</button><button type="button" data-q="2">2</button><button type="button" data-q="5">5</button><button type="button" data-q="10">10</button></div><div class="amt"><input id="qxAmt" inputmode="decimal" value="5.000" aria-label="Amount to top up"><span class="unit">QOR</span></div><p class="hint" id="depMsg">Short of testnet QOR? Get some from the <a href="https://dashboard.qorechain.io/faucet" target="_blank" rel="noopener">faucet</a>.</p><button class="go" type="submit">Top up from QoreX</button></form>
+  <form class="pane" id="wd" hidden><div class="quick"><button type="button" data-q="1">1</button><button type="button" data-q="2">2</button><button type="button" data-q="5">5</button><button type="button" data-q="max">Max</button></div><div class="amt"><input id="wdAmt" inputmode="decimal" placeholder="0.000" aria-label="Amount to withdraw"><span class="unit">QOR</span></div><p class="hint" id="wdMsg"></p><button class="go" type="submit">Withdraw to QoreX</button></form>
   <div class="pane" id="key" hidden><p class="hint">Anyone with these words controls the wallet. Write them down and never share them.</p><div class="addr"><code id="pk" class="blur"></code><button class="icon-btn" data-copy="pk" aria-label="Copy words"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div><button class="go ghost" type="button" id="reveal">Show words</button></div>
   <p class="warn" id="warn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M8 7.2v4"/><circle cx="8" cy="4.9" r=".55" fill="currentColor" stroke="none"/></svg><span>This wallet lives only in this browser. Export the words to keep it.</span><button class="warn-x" id="warnX" aria-label="Dismiss"><svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></p>
   <div id="sentBox" hidden><h3>Your packets</h3><ol id="sent"></ol></div>

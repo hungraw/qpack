@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mountTree } from './tree.js';
-import { myWallet, balanceOf, sendQor, ensureKey, isKeyed, nativeAddress, feeOf, sleep, CHAIN_ID } from './wallet.js';
+import { myWallet, balanceOf, sendQor, ensureKey, isKeyed, feeOf, sleep, CHAIN_ID } from './wallet.js';
 import { pot, sync, grab, paidTo, answerKey, leaders, endsIn, short, BOT } from './pot.js';
 
 const mat = (c, em) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, emissive: em ?? '#000000' });
@@ -52,11 +52,12 @@ const setBoard = (open) => { board.inert = !open; $('boardToggle').setAttribute(
 const setPurse = (open) => { purse.inert = !open; $('wallet').setAttribute('aria-expanded', open); if (open) closeCard(); };
 $('boardToggle').onclick = () => (showTab(), setBoard(board.inert));
 $('boardClose').onclick = () => setBoard(false);
-$('wallet').onclick = () => setPurse(purse.inert);
+$('wallet').onclick = () => (noWallet() ? createWallet().then(() => setPurse(true)) : setPurse(purse.inert));
 $('purseClose').onclick = () => setPurse(false);
 // Wallet actions: one pane open at a time.
 const panes = document.querySelectorAll('.acts button');
-panes.forEach((b) => (b.onclick = () => {
+panes.forEach((b) => (b.onclick = async () => {
+  if (b.dataset.pane !== 'key' && !qxAddr && !(await connect())) return;
   const open = b.getAttribute('aria-expanded') !== 'true';
   panes.forEach((o) => { o.setAttribute('aria-expanded', o === b && open); $(o.dataset.pane).hidden = !(o === b && open); });
 }));
@@ -72,66 +73,68 @@ try { if (localStorage.getItem('qp-warn') === '1') $('warn').hidden = true; } ca
 $('warnX').onclick = hideWarn;
 document.querySelector('[data-copy=pk]').addEventListener('click', hideWarn);
 $('reveal').onclick = () => { const k = $('pk').classList.toggle('blur'); $('reveal').textContent = k ? 'Show words' : 'Hide words'; if (!k) hideWarn(); };
-// A withdraw cannot be undone, so it asks once more before sending.
-let wdArmed = false;
-const wdDisarm = () => { wdArmed = false; $('wd').querySelector('.go').textContent = 'Withdraw'; $('wdMsg').textContent = ''; };
-$('wdTo').oninput = $('wdAmt').oninput = wdDisarm;
 // A send pays its own fee, plus a one-off fee the first time to register the wallet's post-quantum key.
 let keyed = false;
 const spendable = () => Math.max(0, Math.floor((balance - feeOf(400_000) - (keyed ? 0 : feeOf(400_000))) * 1000) / 1000);
-$('wdMax').onclick = () => (($('wdAmt').value = spendable().toFixed(3)), wdDisarm());
+for (const [pane, input] of [['dep', 'qxAmt'], ['wd', 'wdAmt']]) $(pane).querySelectorAll('.quick button').forEach((b) => (b.onclick = () => ($(input).value = (b.dataset.q === 'max' ? spendable() : +b.dataset.q).toFixed(3))));
+// QoreX is the way in and out: top-ups come from it, withdraws go back to it.
+const qx = () => globalThis.qorex?.native;
+let qxAddr = null;
+try { qxAddr = localStorage.getItem('qp-qx'); } catch {}
+const showQx = () => ($('depBtn').textContent = qxAddr ? 'Top up' : 'Connect QoreX');
+showQx();
+const qxSay = (html) => { $('qxMsg').hidden = !html; $('qxMsg').innerHTML = html; };
+async function connect() {
+  if (!qx()?.capabilities?.includes?.('signAndBroadcast')) return qxSay('QoreX is not here. Install the <a href="https://docs.qorechain.io/qorex/overview/" target="_blank" rel="noopener">QoreX extension</a>, or update it.'), false;
+  try {
+    await qx().enable(CHAIN_ID);
+    qxAddr = (await qx().getKey(CHAIN_ID)).bech32Address;
+    try { localStorage.setItem('qp-qx', qxAddr); } catch {}
+    qxSay('');
+    showQx();
+    return true;
+  } catch (err) {
+    qxSay(/rejected/i.test(err.message) ? '' : /testnet|diana|chain/i.test(err.message) ? 'Switch QoreX to testnet, then try again.' : `Not connected: ${err.message}`);
+    return false;
+  }
+}
+$('dep').onsubmit = async (e) => {
+  e.preventDefault();
+  const amt = parseFloat($('qxAmt').value);
+  if (!(amt > 0) || !me) return;
+  qxSay('');
+  try {
+    await qx().enable(CHAIN_ID);
+    const from = (await qx().getKey(CHAIN_ID)).bech32Address;
+    const { MsgSend } = await import('cosmjs-types/cosmos/bank/v1beta1/tx');
+    const value = MsgSend.encode(MsgSend.fromPartial({ fromAddress: from, toAddress: me.cosmos, amount: [{ denom: 'uqor', amount: String(Math.round(amt * 1e6)) }] })).finish();
+    const r = await qx().signAndBroadcast({ chainId: CHAIN_ID, messages: [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value }], memo: 'Qpack top-up' });
+    if (r.code !== 0) throw new Error(`refused with code ${r.code}`);
+  } catch (err) {
+    if (/rejected/i.test(err.message)) return;
+    qxSay(/testnet|diana|chain/i.test(err.message) ? 'Switch QoreX to testnet, then try again.' : `Not sent: ${err.message}`);
+  }
+};
 $('wd').onsubmit = async (e) => {
   e.preventDefault();
-  const raw = $('wdTo').value.trim(), to = await nativeAddress(raw), amt = parseFloat($('wdAmt').value), msg = $('wdMsg');
+  const amt = parseFloat($('wdAmt').value), msg = $('wdMsg');
   msg.className = 'hint bad';
   if (!me || busy) return;
-  if (!to) return (msg.textContent = 'That is not a valid address.');
   if (!(amt > 0) || amt > spendable() + 1e-9) return (msg.textContent = `Enter an amount up to ${spendable().toFixed(3)} QOR.`);
-  if (!wdArmed) {
-    wdArmed = true;
-    msg.className = 'hint';
-    msg.textContent = `Send ${amt.toFixed(3)} QOR to ${raw.slice(0, 6)}…${raw.slice(-4)}? This can't be undone.`;
-    return ($('wd').querySelector('.go').textContent = 'Confirm withdraw');
-  }
-  wdDisarm();
   busy = true;
   msg.className = 'hint';
   msg.textContent = 'Sending…';
   try {
     if (!keyed) await ensureKey(me), (keyed = true);
-    await sendQor(me, to, amt);
+    await sendQor(me, qxAddr, amt);
     msg.className = 'hint ok';
-    msg.textContent = `Sent ${amt.toFixed(3)} QOR to ${raw.slice(0, 6)}…${raw.slice(-4)}.`;
+    msg.textContent = `Sent ${amt.toFixed(3)} QOR to QoreX.`;
     $('wdAmt').value = '';
   } catch (err) {
     msg.textContent = `Not sent: ${err.message}`;
   }
   busy = false;
   poll();
-};
-// Deposit from QoreX: the wallet builds, hybrid-signs and sends a transfer to this browser's wallet.
-const qx = () => globalThis.qorex?.native;
-$('qorex').onclick = () => {
-  if (!qx()?.capabilities?.includes?.('signAndBroadcast')) return ($('depMsg').innerHTML = 'QoreX is not here. Install the <a href="https://docs.qorechain.io/qorex/overview/" target="_blank" rel="noopener">QoreX extension</a>, or update it.');
-  $('qorex').hidden = true;
-  $('qxRow').hidden = false;
-  $('qxAmt').focus();
-};
-$('qxGo').onclick = async () => {
-  const amt = parseFloat($('qxAmt').value), p = qx();
-  if (!(amt > 0)) return;
-  try {
-    await p.enable(CHAIN_ID);
-    const from = (await p.getKey(CHAIN_ID)).bech32Address;
-    const { MsgSend } = await import('cosmjs-types/cosmos/bank/v1beta1/tx');
-    const value = MsgSend.encode(MsgSend.fromPartial({ fromAddress: from, toAddress: me.cosmos, amount: [{ denom: 'uqor', amount: String(Math.round(amt * 1e6)) }] })).finish();
-    const r = await p.signAndBroadcast({ chainId: CHAIN_ID, messages: [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value }], memo: 'Qpack deposit' });
-    if (r.code !== 0) throw new Error(`refused with code ${r.code}`);
-    $('depMsg').textContent = 'Sent from QoreX. It shows up in a few seconds.';
-  } catch (err) {
-    if (/rejected/i.test(err.message)) return;
-    $('depMsg').textContent = /testnet|diana|chain/i.test(err.message) ? 'Switch QoreX to testnet, then try again.' : `Not sent: ${err.message}`;
-  }
 };
 // A tap anywhere else closes an open menu.
 document.addEventListener('pointerdown', (e) => {
@@ -219,16 +222,22 @@ async function poll() {
   seen = true;
 }
 // The signing code is big, so it loads once the page is idle, or at the first tap.
-let walletAsked = false;
-const loadWallet = () => walletAsked || ((walletAsked = true), myWallet().then((a) => {
+// No wallet is made until one is asked for: the Create wallet button, or a first grab.
+const noWallet = () => document.documentElement.classList.contains('nowallet');
+const useWallet = (a) => {
+  if (!a) return;
+  document.documentElement.classList.remove('nowallet');
   me = a;
   evm = a.evm;
   try { localStorage.setItem('qp-evm', evm); } catch {}
-  $('addr').textContent = a.cosmos;
   $('pk').textContent = a.mnemonic;
   isKeyed(a).then((k) => (keyed = k), () => {});
   poll();
-}));
+  stats();
+};
+let walletAsked = false;
+const loadWallet = () => walletAsked || ((walletAsked = true), myWallet().then(useWallet));
+const createWallet = () => myWallet(true).then(useWallet);
 (globalThis.requestIdleCallback ?? setTimeout)(loadWallet, { timeout: 2500 });
 addEventListener('pointerdown', loadWallet, { once: true });
 poll();
@@ -334,6 +343,7 @@ const shake = () => {
 // Grab: the relay sends it, Qtum'd draws the share, and the Pot pays it straight from the packet's own wallet.
 $('grab').onclick = async () => {
   const packet = current, i = currentIndex, answer = $('answer').value, before = packet.left;
+  if (!me && noWallet()) await createWallet();
   if (!me) return;
   if (packet.lock && (await answerKey(packet.addr, answer)).address !== packet.lockAddr) return shake();
   sheet.hidden = true;
@@ -459,7 +469,7 @@ $('emojiBtn').onclick = () => { const open = $('picker').hidden; $('picker').hid
   f.dispatchEvent(new Event('input'));
 }));
 // Drop a packet: a short form, then the packet drops onto a free branch.
-// Short of QOR: one line says how much more, and it opens the wallet on Deposit.
+// Short of QOR: one line says how much more, and it opens the wallet on Top up.
 // Sent: the tree turns to the free branch, a packet flies up from the + and drops in, then a note confirms it.
 function dropped(slot) {
   view.setFocus(slot);
@@ -496,12 +506,13 @@ const balLine = () => {
   const amt = parseFloat($('mkAmt').value) || 0, need = amt - spendable();
   $('mkBal').textContent = need > 1e-9 ? '' : `Balance ${balance.toFixed(3)} QOR`;
   $('mkNeed').hidden = !(need > 1e-9);
-  $('mkNeed').innerHTML = `<span>Deposit ${+need.toFixed(3)} QOR or more to send</span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h8M7.5 3.5L11 7l-3.5 3.5"/></svg>`;
+  $('mkNeed').innerHTML = `<span>Top up ${+need.toFixed(3)} QOR or more to send</span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h8M7.5 3.5L11 7l-3.5 3.5"/></svg>`;
 };
-const openDeposit = () => {
+const openDeposit = async () => {
   setMake(false);
+  if (noWallet()) await createWallet();
   setPurse(true);
-  if ($('dep').hidden) document.querySelector('[data-pane=dep]').click();
+  if ($('dep').hidden) $('depBtn').click();
 };
 const make = $('make');
 $('mkNeed').onclick = openDeposit;
@@ -520,7 +531,7 @@ const setMake = (open) => {
 $('drop').onclick = () => setMake(make.inert);
 $('makeClose').onclick = () => setMake(false);
 document.addEventListener('pointerdown', (e) => { if (!make.inert && !make.contains(e.target) && !$('drop').contains(e.target)) setMake(false); });
-document.querySelectorAll('.quick button').forEach((b) => (b.onclick = () => (($('mkAmt').value = (+b.dataset.q).toFixed(3)), balLine())));
+make.querySelectorAll('.quick button').forEach((b) => (b.onclick = () => (($('mkAmt').value = (+b.dataset.q).toFixed(3)), balLine())));
 const pressed = (seg) => [...$(seg).children].find((b) => b.getAttribute('aria-pressed') === 'true').textContent;
 for (const seg of ['mkEnds', 'mkLock']) [...$(seg).children].forEach((b) => (b.onclick = () => {
   [...$(seg).children].forEach((o) => o.setAttribute('aria-pressed', o === b));
@@ -532,7 +543,7 @@ make.onsubmit = async (e) => {
   const amt = parseFloat($('mkAmt').value), lock = pressed('mkLock'), msg = $('mkMsg');
   const ask = $('mkAsk').value.trim(), ans = $('mkAns').value.trim();
   const slot = PACKETS.findIndex((p) => p.gone);
-  if (!me) return;
+  if (!me) return openDeposit();
   if (!(amt >= 0.01)) return (msg.textContent = 'Put in at least 0.01 QOR.');
   if (amt > spendable() + 1e-9) return openDeposit();
   if (lock !== 'None' && (!ask || !ans)) return (msg.textContent = 'Add a question and its answer.');
