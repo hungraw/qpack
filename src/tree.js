@@ -410,20 +410,23 @@ export function mountTree(canvas, S, onPick) {
     packets.push(pivot);
   }
 
-  // Falling petals: one instanced draw, moved entirely in the vertex shader.
+  // Falling petals: one instanced draw, moved entirely in the vertex shader. Each one leaves a real blossom.
   const PETALS = still ? 0 : narrowStart ? 40 : 90;
   const petalGeo = new THREE.InstancedBufferGeometry().copy(new THREE.ShapeGeometry(shape).scale(0.8, 0.8, 0.8));
   petalGeo.instanceCount = PETALS;
   petalGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(PETALS * 4).map(() => Math.random()), 4));
+  petalGeo.setAttribute('aFrom', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: PETALS }, () => spots[Math.floor(rnd() * spots.length)].p.toArray()).flat()), 3));
   const gust = { value: 0 };
   const petals = new THREE.Mesh(petalGeo, new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uGust: gust, uColor: { value: new THREE.Color(S.petals[0]) }, uShow: { value: 0 } },
+    uniforms: { uTime: U.uTime, uGust: gust, uColor: { value: new THREE.Color(S.petals[0]) }, uShow: { value: 0 }, uScale: { value: tree.scale } },
     side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,
     vertexShader: `
       attribute vec4 aSeed;
+      attribute vec3 aFrom;
       uniform float uTime, uGust, uShow;
+      uniform vec3 uScale;
       varying float vLight;
       mat3 rot(vec3 a) {
         vec3 s = sin(a), c = cos(a);
@@ -432,10 +435,9 @@ export function mountTree(canvas, S, onPick) {
       void main() {
         float t = uTime * (0.045 + aSeed.x * 0.04) + aSeed.y;
         float life = fract(t);
-        float ang = aSeed.z * 6.2831;
-        float rad = 1.0 + aSeed.w * 4.0;
-        vec3 p = vec3(cos(ang) * rad + life * (1.8 + uGust * 4.0) + sin(t * 9.0 + aSeed.w * 6.0) * 0.5,
-                      3.4 - life * 7.2, sin(ang) * rad + cos(t * 7.0 + aSeed.x * 6.0) * 0.4);
+        vec3 from = aFrom * uScale;
+        vec3 p = vec3(from.x + life * (1.8 + uGust * 4.0) + sin(t * 9.0 + aSeed.w * 6.0) * 0.5 * life,
+                      mix(from.y, -3.4, life), from.z + cos(t * 7.0 + aSeed.x * 6.0) * 0.4 * life);
         mat3 r = rot(vec3(uTime * (0.6 + aSeed.x), uTime * (0.4 + aSeed.w), aSeed.y * 6.0));
         vLight = 0.7 + 0.3 * abs((r * vec3(0.0, 0.0, 1.0)).z);
         float fade = smoothstep(0.0, 0.08, life) * smoothstep(1.0, 0.85, life) * uShow;
