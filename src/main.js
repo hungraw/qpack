@@ -8,9 +8,15 @@ const STYLE = { material: mat, fog: '#cdd3d4', shadow: 'rgba(40,50,55,0.4)',
   bark: '#2f2622', petals: ['#f3a6b8', '#f8c9d3', '#ec8aa2', '#fde8ec'], red: '#c4122f', aura: 'rgba(255,214,150,0.6)', gold: '#e9c46a', string: '#5a2b2b',
   field: '#7d8c69', grass: ['#5f7a4a', '#76904f', '#4f6a40', '#8aa260'],
   sky: '#e6ecef', ground: '#6b5d55', hemi: 1.8, sun: 1.3 };
-// The tree has 24 branches for packets: open ones fill them as they are found, and fall off when they end.
+// The tree has 36 branches for packets: open ones fill them as they are found, and fall off when they end.
 const empty = () => ({ gone: true, from: '', note: '', left: 0, grabs: 0, ends: '' });
-const PACKETS = Array.from({ length: 24 }, empty);
+const PACKETS = Array.from({ length: 36 }, empty);
+// Branches run round the crown in order, so a new packet takes the free one furthest from any taken.
+const freeSlot = () => {
+  const n = PACKETS.length, taken = PACKETS.flatMap((p, i) => (p.gone ? [] : [i]));
+  const gap = (i) => Math.min(n, ...taken.map((j) => Math.min(Math.abs(i - j), n - Math.abs(i - j))));
+  return PACKETS.reduce((best, p, i) => (p.gone && (best < 0 || gap(i) > gap(best)) ? i : best), -1);
+};
 const $ = (id) => document.getElementById(id);
 let balance = 0, me = null, busy = false, hold = false, seen = false;
 let plainList = null;
@@ -34,6 +40,10 @@ const stats = () => {
 const feedLine = (html) => ($('feed').innerHTML = `<span>${html}</span>`);
 // The headline shows once, from 0.5 s to about 20 s, or until a packet is opened.
 setTimeout(() => document.body.classList.add('quiet'), 20000);
+// Zooming in or out also clears the headline out of the way.
+const hush = () => document.body.classList.add('quiet');
+$('scene').addEventListener('wheel', hush, { passive: true });
+$('scene').addEventListener('touchmove', (e) => e.touches.length > 1 && hush(), { passive: true });
 const TABS = [['Biggest single grab', (q) => `${q.toFixed(3)} QOR`], ['Most QOR given out', (q) => `${q.toFixed(3)} QOR`], ['Most grabs', (q) => `${q} grab${q === 1 ? '' : 's'}`]];
 let tab = 0;
 // The top five, then your own place if you are not among them.
@@ -542,7 +552,7 @@ make.onsubmit = async (e) => {
   e.preventDefault();
   const amt = parseFloat($('mkAmt').value), lock = pressed('mkLock'), msg = $('mkMsg');
   const ask = $('mkAsk').value.trim(), ans = $('mkAns').value.trim();
-  const slot = PACKETS.findIndex((p) => p.gone);
+  const slot = freeSlot();
   if (!me) return openDeposit();
   if (!(amt >= 0.01)) return (msg.textContent = 'Put in at least 0.01 QOR.');
   if (amt > spendable() + 1e-9) return openDeposit();
@@ -616,7 +626,7 @@ async function update() {
   }
   const open = [...pot.packets.values()].filter((p) => !p.closed && !slotOf.has(p.addr)).sort((a, b) => b.left - a.left);
   for (const p of open) {
-    const i = PACKETS.findIndex((x) => x.gone);
+    const i = freeSlot();
     if (i < 0) break;
     PACKETS[i] = p;
     slotOf.set(p.addr, i);
@@ -636,7 +646,7 @@ async function update() {
   let pending = false;
   try { pending = (localStorage.getItem('qp-seal') ?? '[]') !== '[]'; } catch {}
   if (me && !resumed && (resumed = true) && pending) for (const rec of (await import('./drop.js')).unsealed()) {
-    const i = PACKETS.findIndex((x) => x.gone);
+    const i = freeSlot();
     if (i < 0) break;
     PACKETS[i] = { sealing: true, from: 'You', note: rec.note, left: rec.gift, grabs: 0, ends: '' };
     view.respawn(i, PACKETS[i]);
