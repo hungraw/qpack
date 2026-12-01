@@ -297,12 +297,10 @@ export function mountTree(canvas, S, onPick) {
   tuftMat.map.colorSpace = THREE.SRGBColorSpace;
   tuftMat.alphaTest = 0.45;
   tuftMat.side = THREE.DoubleSide;
-  // The reader's patch stays clear of tall grass and flowers.
-  const SEAT = [-1.5, 0.7], nook = (a, r) => (Math.hypot(Math.cos(a) * r - SEAT[0], Math.sin(a) * r - SEAT[1]) < 0.6 ? a + 0.8 : a);
   const TUFTS = narrowStart ? 160 : 240;
   const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, TUFTS);
   for (let n = 0; n < TUFTS; n++) {
-    const r = 0.3 + Math.pow(rnd(), 0.65) * (MEADOW - 0.9), a = nook(rnd() * Math.PI * 2, r), edge = r / MEADOW;
+    const r = 0.3 + Math.pow(rnd(), 0.65) * (MEADOW - 0.9), a = rnd() * Math.PI * 2, edge = r / MEADOW;
     const sc = (0.55 + rnd() * 0.6) * (1.1 - edge * 0.7);
     m.compose(new THREE.Vector3(Math.cos(a) * r, GROUND, Math.sin(a) * r), q.setFromEuler(e.set(0, rnd() * Math.PI, 0)), new THREE.Vector3(sc, sc * (0.8 + rnd() * 0.5), sc));
     tufts.setMatrixAt(n, m);
@@ -347,50 +345,12 @@ export function mountTree(canvas, S, onPick) {
     tops.forEach(([x, z], i) => parts.push(...head(k, x, k.h - i * 0.04, z)));
     const wild = new THREE.InstancedMesh(mergeGeometries(parts), wildMat, k.count);
     for (let i = 0; i < k.count; i++) {
-      const r = 0.7 + rnd() * (MEADOW - 1.4), a = nook(rnd() * Math.PI * 2, r), sc = 0.85 + rnd() * 0.3;
+      const r = 0.7 + rnd() * (MEADOW - 1.4), a = rnd() * Math.PI * 2, sc = 0.85 + rnd() * 0.3;
       m.compose(new THREE.Vector3(Math.cos(a) * r, GROUND, Math.sin(a) * r), q.setFromEuler(e.set(0, rnd() * 6.28, 0)), new THREE.Vector3(sc, sc, sc));
       wild.setMatrixAt(i, m);
     }
     tree.add(wild);
   }
-
-  // A reader sits under the branches, knees up, a book open on them, his hat tipped forward so no face shows.
-  const reader = new THREE.Group();
-  const limb = (a, b, r) => {
-    const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), len = dir.length();
-    return new THREE.CapsuleGeometry(r, len, 3, 8).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir.normalize())).translate(...from.addScaledVector(dir, len / 2).toArray());
-  };
-  const part = (geos, col) => reader.add(new THREE.Mesh(mergeGeometries(geos), S.material(col)));
-  // Local units: y up from the grass, z away from the trunk.
-  part([limb([0, 0.13, 0], [0, 0.5, -0.07], 0.12)], '#3f4a5e');
-  part([limb([0.07, 0.1, 0.02], [0.08, 0.3, 0.3], 0.055), limb([0.08, 0.3, 0.3], [0.08, 0.04, 0.42], 0.045),
-    limb([-0.07, 0.1, 0.02], [-0.08, 0.3, 0.3], 0.055), limb([-0.08, 0.3, 0.3], [-0.08, 0.04, 0.42], 0.045)], '#2f2c2b');
-  part([limb([0.13, 0.46, -0.05], [0.13, 0.3, 0.12], 0.04), limb([0.13, 0.3, 0.12], [0.07, 0.36, 0.3], 0.035),
-    limb([-0.13, 0.46, -0.05], [-0.13, 0.3, 0.12], 0.04), limb([-0.13, 0.3, 0.12], [-0.07, 0.36, 0.3], 0.035)], '#3f4a5e');
-  part([new THREE.SphereGeometry(0.085, 12, 8).translate(0, 0.66, -0.02)], '#a8826a');
-  part([new THREE.ConeGeometry(0.2, 0.11, 20, 1, true).rotateX(0.35).translate(0, 0.74, 0.02)], '#cbb68a');
-  const book = new THREE.Group();
-  book.position.set(0, 0.38, 0.31);
-  book.rotation.x = -0.75;
-  const leaf = (side, col) => new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.004, 0.15).translate(side * 0.055, 0, 0), S.material(col));
-  const left = leaf(-1, '#7d3a32'), right = leaf(1, '#7d3a32');
-  left.rotation.z = -0.25; right.rotation.z = 0.25;
-  const pages = [leaf(-1, '#efe9dc'), leaf(1, '#efe9dc')];
-  pages[0].rotation.z = -0.2; pages[1].rotation.z = 0.2;
-  pages.forEach((pg) => (pg.position.y = 0.004));
-  // One page that turns now and then.
-  const turning = leaf(1, '#f6f1e6');
-  turning.position.y = 0.006;
-  book.add(left, right, ...pages, turning);
-  reader.add(book);
-  const seat = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: shadow.material.map, transparent: true, depthWrite: false, opacity: 0.6 }));
-  seat.rotation.x = -Math.PI / 2;
-  seat.position.set(0, 0.005, 0.15);
-  reader.add(seat);
-  reader.position.set(SEAT[0], GROUND, SEAT[1]);
-  reader.rotation.y = Math.atan2(...SEAT);
-  reader.scale.setScalar(0.9);
-  tree.add(reader);
 
   // Small life: crickets hop in the grass, butterflies loop the crown, pollen drifts, birds cross now and then.
   const critterMat = S.material('#3b4a2c');
@@ -845,10 +805,6 @@ export function mountTree(canvas, S, onPick) {
       d.box.material.opacity += ((d.fallAt != null ? Math.max(0, 1 - (t - d.fallAt) / 1.6) : dim ? 0.3 : 1) - d.box.material.opacity) * (1 - Math.exp(-dt * 7));
     }
     life(t);
-    // He breathes slowly and turns a page every 14 s or so.
-    reader.scale.y = 0.9 * (1 + 0.012 * Math.sin(t * 1.3));
-    const pt = (t % 14) / 1.2;
-    turning.rotation.z = 0.2 + (pt < 1 ? ((Math.PI - 0.4) * (1 - Math.cos(pt * Math.PI))) / 2 : 0);
     renderer.render(scene, camera);
     if (!shown) canvas.classList.add('ready'), (shown = true);
   }
