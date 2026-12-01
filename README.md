@@ -1,6 +1,6 @@
 # Qpack
 
-Red packets with random shares on QoreChain.
+Red packets with random shares on QoreChain. Live on testnet at [qpack.pages.dev](https://qpack.pages.dev).
 
 Drop some QOR in a packet, and anyone who finds it can grab a share of what is left. Each share is drawn at random by Qtum'd (verifiable randomness on QoreChain), so even the sender cannot tell how big it will be.
 
