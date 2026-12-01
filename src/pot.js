@@ -1,17 +1,28 @@
 // Reads the Pot contract's events into packets, grabs and payouts, and sends grabs through the relay.
-import { encodeAbiParameters, formatEther, getAddress, keccak256, parseAbiItem, parseSignature, toBytes, zeroAddress } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import dep from '../contracts/deployments/testnet.json';
-import { pub, RELAY, sleep } from './wallet.js';
+import { RELAY, sleep, rpc, keccak, checksum, wei } from './wallet.js';
 
-export const POT = getAddress(dep.pot);
-export const BOT = getAddress(dep.relay);
-const EVENTS = [
-  'event Dropped(address indexed packet, uint64 deadline, address lock, string note)',
-  'event Grabbed(address indexed packet, address indexed grabber, uint256 id)',
-  'event Paid(address indexed packet, address indexed grabber, uint256 amount, bool ok, uint256 won)',
-  'event Sponsored(address indexed packet, address indexed grabber, uint256 amount)',
-].map(parseAbiItem);
+export const POT = checksum(dep.pot);
+export const BOT = checksum(dep.relay);
+const NAMES = ['Dropped(address,uint64,address,string)', 'Grabbed(address,address,uint256)', 'Paid(address,address,uint256,bool,uint256)', 'Sponsored(address,address,uint256)'];
+const TOPICS = NAMES.map(keccak);
+const NO_LOCK = `0x${'0'.repeat(40)}`;
+const hx = (n) => `0x${n.toString(16)}`;
+const pad = (a) => `0x${a.slice(2).toLowerCase().padStart(64, '0')}`;
+const logs = (fromBlock, toBlock, topics = [TOPICS]) => rpc('eth_getLogs', [{ address: POT, fromBlock: hx(fromBlock), toBlock: hx(toBlock), topics }]).then((l) => l.map(decode));
+
+// The Pot's four events, decoded by hand: every field is a 32-byte word, and the note is the one string.
+function decode(l) {
+  const d = l.data.slice(2), word = (i) => d.slice(64 * i, 64 * i + 64), num = (i) => BigInt(`0x${word(i)}`);
+  const eventName = NAMES[TOPICS.indexOf(l.topics[0])].split('(')[0], args = { packet: checksum(l.topics[1]) };
+  if (eventName === 'Dropped') {
+    const at = Number(num(2)) * 2, len = Number(BigInt(`0x${d.slice(at, at + 64)}`));
+    const bytes = Uint8Array.from(d.slice(at + 64, at + 64 + len * 2).match(/../g) ?? [], (b) => parseInt(b, 16));
+    Object.assign(args, { deadline: num(0), lock: checksum(word(1)), note: new TextDecoder().decode(bytes) });
+  } else args.grabber = checksum(l.topics[2]);
+  if (eventName === 'Paid') Object.assign(args, { amount: num(0), ok: num(1) === 1n, won: num(2) });
+  return { eventName, args, blockNumber: BigInt(l.blockNumber) };
+}
 // The RPC refuses log queries much wider than this.
 const SPAN = 8000n;
 const DUST = 0.001;
@@ -41,11 +52,11 @@ let orphans = [];
 function apply(log, me) {
   const a = log.args, P = pot.packets;
   if (log.eventName === 'Dropped') {
-    const o = readNote(a.note), f = o.f && /^0x[0-9a-fA-F]{40}$/.test(o.f) ? getAddress(o.f) : null;
+    const o = readNote(a.note), f = o.f && /^0x[0-9a-fA-F]{40}$/.test(o.f) ? checksum(o.f) : null;
     P.set(a.packet, {
-      addr: a.packet, deadline: Number(a.deadline), lockAddr: a.lock === zeroAddress ? null : a.lock,
-      note: String(o.n ?? '').slice(0, 120), lock: a.lock === zeroAddress ? undefined : String(o.q ?? 'Answer to open'), lockName: o.k ? `${o.k} lock` : undefined,
-      sender: f, from: f === BOT ? 'Qpack bot' : f === me ? 'You' : f ? short(f) : short(a.packet),
+      addr: a.packet, deadline: Number(a.deadline), lockAddr: a.lock === NO_LOCK ? null : a.lock,
+      note: String(o.n ?? '').slice(0, 120), lock: a.lock === NO_LOCK ? undefined : String(o.q ?? 'Answer to open'), lockName: o.k ? `${o.k} lock` : undefined,
+      sender: f, from: f === BOT ? 'Qpack bot' : f && f === me ? 'You' : f ? short(f) : short(a.packet),
       left: 0, given: 0, grabs: 0, yours: false, sponsored: false, ends: endsIn(Number(a.deadline)), block: log.blockNumber,
     });
   }
@@ -55,23 +66,25 @@ function apply(log, me) {
   if (log.eventName === 'Grabbed') { p.grabs += 1; if (a.grabber === me) p.yours = true; }
   if (log.eventName === 'Sponsored') p.sponsored = true;
   if (log.eventName === 'Paid' && a.ok) {
-    const amount = Number(formatEther(a.amount));
+    const amount = wei(a.amount);
     p.given += amount;
-    pot.paid.push({ packet: a.packet, grabber: a.grabber, amount, won: Number(formatEther(a.won)), block: log.blockNumber });
+    pot.paid.push({ packet: a.packet, grabber: a.grabber, amount, won: wei(a.won), block: log.blockNumber });
   }
 }
 
 async function read(from, to, me) {
   const ranges = [];
   for (let f = from; f <= to; f += SPAN) ranges.push([f, f + SPAN - 1n < to ? f + SPAN - 1n : to]);
-  const batches = await Promise.all(ranges.map(([fromBlock, toBlock]) => pub.getLogs({ address: POT, events: EVENTS, fromBlock, toBlock })));
+  const batches = await Promise.all(ranges.map(([f, t]) => logs(f, t)));
   for (const log of batches.flat()) apply(log, me);
 }
 
 /** Reads new events since the last call, then the balance of every packet still open. Returns the new Paid events.
  * The first call reads only recent blocks, so the tree fills fast; later calls fill in older history a piece at a time. */
 export async function sync(me) {
-  const head = await pub.getBlockNumber(), firstCall = pot.head === null;
+  const firstCall = pot.head === null;
+  // The page asks for the head block before this code has loaded.
+  const head = BigInt((firstCall && (await globalThis.qpHead)) || (await rpc('eth_blockNumber')));
   if (firstCall) {
     pot.head = pot.tail = head - RECENT > FIRST ? head - RECENT : FIRST;
     pot.full = pot.tail === FIRST;
@@ -94,9 +107,9 @@ export async function sync(me) {
   // A packet is over at its deadline or once it is down to dust.
   for (const p of pot.packets.values()) if (p.deadline < now) p.closed = true;
   const open = [...pot.packets.values()].filter((p) => !p.closed);
-  const bals = await Promise.all(open.map((p) => pub.getBalance({ address: p.addr })));
+  const bals = await Promise.all(open.map((p) => rpc('eth_getBalance', [p.addr, 'latest'])));
   open.forEach((p, i) => {
-    p.left = Number(formatEther(bals[i]));
+    p.left = wei(bals[i]);
     p.ends = endsIn(p.deadline);
     p.urgent = p.deadline - now < 300;
     if (p.left < DUST) p.closed = true;
@@ -104,9 +117,8 @@ export async function sync(me) {
   return fresh;
 }
 
-export const hashOf = (types, values) => keccak256(encodeAbiParameters(types.map((type) => ({ type })), values));
-/** The lock's key comes from the answer and the packet, so the same answer opens nothing else. */
-export const answerKey = (packet, answer) => privateKeyToAccount(keccak256(toBytes(`qpack/answer|${packet.toLowerCase()}|${norm(answer)}`)));
+/** The lock's key comes from the answer and the packet, so the same answer opens nothing else. Signing code loads on first use. */
+export const answerKey = async (packet, answer) => (await import('viem/accounts')).privateKeyToAccount(keccak(`qpack/answer|${packet.toLowerCase()}|${norm(answer)}`));
 
 export async function relay(path, body) {
   const res = await fetch(`${RELAY}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body, (_, v) => (typeof v === 'bigint' ? v.toString() : v)) });
@@ -119,20 +131,26 @@ export async function relay(path, body) {
 export async function grab(p, grabber, answer) {
   let sig = {};
   if (p.lockAddr) {
-    const h = hashOf(['string', 'uint256', 'address', 'address', 'address'], ['qpack/grab', 9800n, POT, p.addr, grabber]);
-    const { v, r, s } = parseSignature(await answerKey(p.addr, answer).sign({ hash: h }));
+    const { encodeAbiParameters, keccak256, parseSignature } = await import('viem');
+    const h = keccak256(encodeAbiParameters(['string', 'uint256', 'address', 'address', 'address'].map((type) => ({ type })), ['qpack/grab', 9800n, POT, p.addr, grabber]));
+    const { v, r, s } = parseSignature(await (await answerKey(p.addr, answer)).sign({ hash: h }));
     sig = { v: Number(v), r, s };
   }
   const hash = await relay('grab', { packet: p.addr, grabber, ...sig });
-  return (await pub.waitForTransactionReceipt({ hash })).blockNumber;
+  for (let i = 0; i < 90; i++) {
+    const r = await rpc('eth_getTransactionReceipt', [hash]).catch(() => null);
+    if (r) return BigInt(r.blockNumber);
+    await sleep(1000);
+  }
+  throw new Error('the grab did not land in time');
 }
 
 /** Waits for Qtum'd's draw to pay this grab. */
 export async function paidTo(packet, grabber, fromBlock) {
   for (let i = 0; i < 40; i++) {
     // A failed query is tried again: the RPC head can lag behind the grab's receipt.
-    const [ev] = await pub.getLogs({ address: POT, event: EVENTS[2], args: { packet, grabber }, fromBlock }).catch(() => []);
-    if (ev) return { amount: Number(formatEther(ev.args.amount)), ok: ev.args.ok, won: Number(formatEther(ev.args.won)) };
+    const [ev] = await rpc('eth_getLogs', [{ address: POT, fromBlock: hx(fromBlock), topics: [TOPICS[2], pad(packet), pad(grabber)] }]).then((l) => l.map(decode), () => []);
+    if (ev) return { amount: wei(ev.args.amount), ok: ev.args.ok, won: wei(ev.args.won) };
     await sleep(1500);
   }
   throw new Error('the draw did not come back in time');

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Qpack</title>
+<script>qpHead=fetch('https://evm-testnet.qore.host',{method:'POST',headers:{'content-type':'application/json'},body:'{"jsonrpc":"2.0","id":0,"method":"eth_blockNumber"}'}).then(r=>r.json()).then(r=>r.result,()=>null)</script>
 <meta name="description" content="Red packets with random shares on QoreChain. Grab a share from the tree, or drop a packet of your own.">
 <meta property="og:title" content="Qpack">
 <meta property="og:description" content="Red packets with random shares on QoreChain. Grab a share from the tree, or drop a packet of your own.">

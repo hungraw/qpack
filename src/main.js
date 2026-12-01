@@ -218,7 +218,9 @@ async function poll() {
   else balance = now, showBal();
   seen = true;
 }
-myWallet().then((a) => {
+// The signing code is big, so it loads once the page is idle, or at the first tap.
+let walletAsked = false;
+const loadWallet = () => walletAsked || ((walletAsked = true), myWallet().then((a) => {
   me = a;
   evm = a.evm;
   try { localStorage.setItem('qp-evm', evm); } catch {}
@@ -226,7 +228,9 @@ myWallet().then((a) => {
   $('pk').textContent = a.mnemonic;
   isKeyed(a).then((k) => (keyed = k), () => {});
   poll();
-});
+}));
+(globalThis.requestIdleCallback ?? setTimeout)(loadWallet, { timeout: 2500 });
+addEventListener('pointerdown', loadWallet, { once: true });
 poll();
 setInterval(poll, 4000);
 showBal();
@@ -331,7 +335,7 @@ const shake = () => {
 $('grab').onclick = async () => {
   const packet = current, i = currentIndex, answer = $('answer').value, before = packet.left;
   if (!me) return;
-  if (packet.lock && answerKey(packet.addr, answer).address !== packet.lockAddr) return shake();
+  if (packet.lock && (await answerKey(packet.addr, answer)).address !== packet.lockAddr) return shake();
   sheet.hidden = true;
   document.body.classList.remove('picked');
   draw.hidden = false;
@@ -617,7 +621,10 @@ async function update() {
     else history.replaceState(null, '', location.pathname + location.search), toast('<span><b class="ink">This packet is gone</b>It was emptied or ran out of time. Try another on the tree.</span>');
   }
   // Packets left half-sealed by a closed tab carry on.
-  if (me && !resumed && (resumed = true)) for (const rec of (await import('./drop.js')).unsealed()) {
+  // The drop code (and its signing code) only loads if a sealing was left unfinished.
+  let pending = false;
+  try { pending = (localStorage.getItem('qp-seal') ?? '[]') !== '[]'; } catch {}
+  if (me && !resumed && (resumed = true) && pending) for (const rec of (await import('./drop.js')).unsealed()) {
     const i = PACKETS.findIndex((x) => x.gone);
     if (i < 0) break;
     PACKETS[i] = { sealing: true, from: 'You', note: rec.note, left: rec.gift, grabs: 0, ends: '' };
@@ -630,7 +637,8 @@ async function update() {
 }
 (async function loop() {
   await refresh();
-  setTimeout(loop, 4000);
+  // Older history is read soon after, until it is all in; a short pause keeps a failing RPC from being hammered.
+  setTimeout(loop, pot.full ? 4000 : 500);
 })();
 // The open card keeps its numbers live.
 setInterval(() => {

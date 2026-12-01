@@ -1,5 +1,5 @@
 // The in-browser wallet: a 24-word phrase kept in this browser, hybrid-signed native txs, and EVM reads.
-import { createPublicClient, defineChain, formatEther, hexToBytes, http, isAddress } from 'viem';
+import { keccak_256 } from '@noble/hashes/sha3';
 
 // The SDK is big and only needed to sign, so it loads after the tree.
 const sdk = () => import('@qorechain/sdk');
@@ -8,9 +8,30 @@ export const RELAY = import.meta.env.VITE_RELAY;
 // The chain's REST API sends no CORS headers: the dev server proxies it, the relay does in production.
 export const REST = import.meta.env.DEV ? '/lcd' : `${RELAY}/lcd`;
 export const CHAIN_ID = 'qorechain-diana';
-const chain = defineChain({ id: 9800, name: 'QoreChain testnet', nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 }, rpcUrls: { default: { http: ['https://evm-testnet.qore.host'] } } });
-export const pub = createPublicClient({ chain, transport: http(undefined, { batch: true }) });
+export const RPC = 'https://evm-testnet.qore.host';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Reads go straight to JSON-RPC, batched per tick, so viem only loads with the signing code.
+let queue = [];
+export const rpc = (method, params = []) => new Promise((res, rej) => {
+  if (!queue.length) setTimeout(flush);
+  queue.push({ method, params, res, rej });
+});
+async function flush() {
+  const q = queue;
+  queue = [];
+  const out = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(q.map(({ method, params }, id) => ({ jsonrpc: '2.0', id, method, params }))) })
+    .then((r) => r.json()).catch((e) => e);
+  const by = Array.isArray(out) ? new Map(out.map((r) => [r.id, r])) : new Map();
+  q.forEach((x, id) => { const r = by.get(id); r && !r.error ? x.res(r.result) : x.rej(new Error(r?.error?.message ?? out?.message ?? 'RPC failed')); });
+}
+export const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+export const keccak = (s) => `0x${hex(keccak_256(s))}`;
+export const checksum = (a) => {
+  const h = a.slice(-40).toLowerCase(), k = keccak_256(h);
+  return `0x${[...h].map((c, i) => ((k[i >> 1] >> (i & 1 ? 0 : 4)) & 15) > 7 ? c.toUpperCase() : c).join('')}`;
+};
+export const wei = (x) => Number(BigInt(x)) / 1e18;
 // Native fees are 0.13 uqor per unit of gas.
 const FEE = 0.13;
 export const feeOf = (gas) => (gas * FEE) / 1e6;
@@ -60,7 +81,7 @@ export async function ensureKey(a) {
   const { signProofOfPossession, buildRegisterPqcKeyMsg } = await sdk();
   if (await isKeyed(a)) return null;
   const proofOfPossession = signProofOfPossession({ chainId: CHAIN_ID, account: a.cosmos, keypair: a.pqc });
-  const m = buildRegisterPqcKeyMsg(a.cosmos, { pqcKeypair: a.pqc, ecdsaPubkey: hexToBytes(a.publicKey), proofOfPossession });
+  const m = buildRegisterPqcKeyMsg(a.cosmos, { pqcKeypair: a.pqc, ecdsaPubkey: (await import('viem')).hexToBytes(a.publicKey), proofOfPossession });
   return sendNative(a, [m], { signMode: 'classical' });
 }
 
@@ -68,9 +89,9 @@ export const sendQor = async (from, to, qor) =>
   sendNative(from, [(await sdk()).msg.bank.send({ fromAddress: from.cosmos, toAddress: to, amount: [{ denom: 'uqor', amount: String(Math.round(qor * 1e6)) }] })], { gas: 400_000 });
 
 /** Accepts a 0x or qor1 address and gives the native one. */
-export const nativeAddress = async (s) => (isAddress(s) ? (await sdk()).hexToBech32(s, 'qor') : /^qor1[02-9ac-hj-np-z]{38}$/.test(s) ? s : null);
+export const nativeAddress = async (s) => ((await import('viem')).isAddress(s) ? (await sdk()).hexToBech32(s, 'qor') : /^qor1[02-9ac-hj-np-z]{38}$/.test(s) ? s : null);
 
-export const balanceOf = async (evm) => Number(formatEther(await pub.getBalance({ address: evm })));
+export const balanceOf = async (evm) => wei(await rpc('eth_getBalance', [evm, 'latest']));
 
 /** This browser's wallet, made on first visit. */
 export async function myWallet() {
