@@ -107,6 +107,12 @@ body.waiting .wallet::after{display:inline-block}body.waiting .purse .bal::after
 .board li,.purse li{display:grid;grid-template-columns:30px 1fr auto;gap:8px;padding:9px 0;border-top:1px solid color-mix(in oklab,var(--ink),transparent 90%);font-size:14px;font-variant-numeric:tabular-nums}
 .board li i{font-style:normal;color:var(--faint)}
 .board li.me{margin-top:6px;border-top:1px dashed color-mix(in oklab,var(--ink),transparent 70%);color:var(--credit);font-weight:500}.board li.me i{color:var(--credit)}
+/* Loading: a soft bar in place of anything still coming from the chain. */
+.stats b:empty::before,#bal:empty::before,#bal2:empty::before,.feed:empty::before,.board li.skel::before{content:'';display:inline-block;vertical-align:middle;border-radius:6px;background:color-mix(in oklab,var(--ink),transparent 88%);animation:pulse 1.2s ease-in-out infinite alternate}
+.stats b:empty::before{width:1.4em;height:.7em}#bal:empty::before{width:3.2em;height:.85em}#bal2:empty::before{width:2.6em;height:.7em}
+.feed:empty::before{width:260px;max-width:70vw;height:.9em}.board li.skel{display:block}.board li.skel::before{width:100%;height:16px}
+.feed:has(>span:empty){display:none}
+@keyframes pulse{from{opacity:.4}}
 .board li.you{color:var(--credit)}.board li.empty{display:block;color:var(--faint)}
 .purse li.empty{display:block;color:var(--faint)}
 .purse li{grid-template-columns:1fr auto}.purse li.you{color:var(--credit)}.purse li em{align-self:start;font-style:normal;font-size:12px;padding:2px 7px;border-radius:6px;background:var(--credit-tint)}.purse li small{display:block;font-size:12px;color:var(--faint)}
@@ -283,7 +289,7 @@ body{background:radial-gradient(circle min(48vw,62vh) at 50% 42%,rgba(255,240,22
 <section class="plain" id="plain" aria-label="Open packets"><h2>Open packets</h2><p class="hint">This browser can't draw the tree, so the packets are listed here.</p><ol></ol></section>
 <header class="top">
   <a class="logo" href="#" aria-label="Qpack"><svg width="76" height="48" viewBox="0 0 76 48"><text x="2" y="34" font-family="Instrument Serif" font-size="44" fill="#1c1f22">q<tspan font-style="italic">p</tspan></text><g transform="translate(62 12)" fill="#c4122f"><circle r="3.2" cx="0" cy="-4"/><circle r="3.2" cx="3.8" cy="-1.2"/><circle r="3.2" cx="2.4" cy="3.3"/><circle r="3.2" cx="-2.4" cy="3.3"/><circle r="3.2" cx="-3.8" cy="-1.2"/><circle r="1.6" fill="#f3e1a6"/></g></svg></a>
-  <nav><button class="sound" id="sound" aria-pressed="false" aria-label="Sound"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7v4h3l4 3V4L5 7z"/><path class="on" d="M12 6.5a3.5 3.5 0 0 1 0 5M14 4.5a6.5 6.5 0 0 1 0 9"/><path class="off" d="M12.5 7l4 4m0-4l-4 4"/></svg><span>Sound</span></button><a href="https://github.com/hungraw/qpack#how-it-plays" target="_blank" rel="noopener">How it works</a><button class="wallet" id="wallet" aria-expanded="false" aria-controls="purse"><span class="nw">Create wallet</span><span class="hw">Wallet <b id="bal">0.000</b> QOR</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3"/></svg></button></nav>
+  <nav><button class="sound" id="sound" aria-pressed="false" aria-label="Sound"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7v4h3l4 3V4L5 7z"/><path class="on" d="M12 6.5a3.5 3.5 0 0 1 0 5M14 4.5a6.5 6.5 0 0 1 0 9"/><path class="off" d="M12.5 7l4 4m0-4l-4 4"/></svg><span>Sound</span></button><a href="https://github.com/hungraw/qpack#how-it-plays" target="_blank" rel="noopener">How it works</a><button class="wallet" id="wallet" aria-expanded="false" aria-controls="purse"><span class="nw">Create wallet</span><span class="hw">Wallet <b id="bal"></b> QOR</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3"/></svg></button></nav>
 </header>
 <h1 class="tag"><span class="sr">Red packets with random shares on QoreChain.</span><svg viewBox="0 0 1000 250" aria-hidden="true"><path id="arc1" d="M 70 215 Q 500 -15 930 215" fill="none"/><path id="arc2" d="M 300 214 Q 500 128 700 214" fill="none"/><text class="l1"><textPath href="#arc1" startOffset="50%" text-anchor="middle">Red packets with <tspan class="it">random</tspan> shares</textPath></text><text class="l2"><textPath href="#arc2" startOffset="50%" text-anchor="middle">on <tspan class="qc">QoreChain</tspan>.</textPath></text></svg></h1>
 <p class="powered">Powered by <b>QoreChain</b></p>
@@ -299,7 +305,7 @@ body{background:radial-gradient(circle min(48vw,62vh) at 50% 42%,rgba(255,240,22
 </aside>
 <aside class="purse" id="purse" inert aria-label="Wallet">
   <header><h2>Wallet</h2><button class="icon-btn" id="purseClose" aria-label="Close wallet"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
-  <div class="bal"><span id="bal2">0.000</span><small>QOR</small></div>
+  <div class="bal"><span id="bal2"></span><small>QOR</small></div>
   <p class="net">Testnet QOR</p>
   <div class="acts"><button data-pane="dep" aria-expanded="false" id="depBtn">Connect QoreX</button><button data-pane="wd" aria-expanded="false">Withdraw</button><button data-pane="key" aria-expanded="false">Export</button></div>
   <p class="hint" id="qxMsg" hidden></p>

@@ -55,6 +55,8 @@ const showTab = (k = tab) => {
   document.querySelectorAll('.tabs button').forEach((b, i) => b.setAttribute('aria-selected', i === k));
   $('tabNote').textContent = TABS[k][0];
   const list = leaders()[k], fmt = TABS[k][1], at = evm ? list.findIndex(([a]) => a === evm) : -1;
+  // Until the whole history is in, the board would be wrong, so it waits.
+  if (!pot.full) return void ($('ranks').innerHTML = '<li class="skel"></li>'.repeat(4));
   $('ranks').innerHTML = (list.length ? list.slice(0, 5).map(([a, q], i) => `<li${i === at ? ' class="you"' : ''}><i>${i + 1}</i><span>${who(a)}</span><span>${fmt(q)}</span></li>`).join('') : '<li class="empty">Nobody yet.</li>')
     + (at < 0 || at >= 5 ? `<li class="me"><i>${at < 0 ? '–' : at + 1}</i><span>You</span><span>${fmt(at < 0 ? 0 : list[at][1])}</span></li>` : '');
 };
@@ -261,7 +263,6 @@ const createWallet = () => myWallet(true).then(useWallet);
 addEventListener('pointerdown', loadWallet, { once: true });
 poll();
 setInterval(poll, 4000);
-showBal();
 const QTUMD = '<a href="https://github.com/hungraw/qtum" target="_blank" rel="noopener">Qtum\'d</a>';
 const step = (k) => ['s1', 's2', 's3'].forEach((s, i) => { $(s).classList.toggle('done', i < k); $(s).classList.toggle('on', i === k); });
 // Money landed: the share flies to the wallet, which counts up and flashes a credit.
@@ -643,6 +644,7 @@ async function update() {
     view.respawn(i, p);
   }
   const news = first ? pot.paid.slice(-1) : paid.filter((x) => x.grabber !== evm);
+  if (first && !news.length) feedLine('');
   for (const x of news) {
     feedLine(paidLine(x));
     if (!first && slotOf.has(x.packet)) view.ping(slotOf.get(x.packet));
