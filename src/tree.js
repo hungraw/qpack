@@ -530,6 +530,11 @@ export function mountTree(canvas, S, onPick) {
   const zoomBy = (k) => {
     if (!controls.enabled) return;
     zoomTo = userZoom = Math.min(1.35, Math.max(0.62, userZoom * k));
+    // Closer in, the view lowers to where the packets hang.
+    let y = 0, n = 0;
+    for (const p of packets) if (!p.userData.data.gone && p.userData.fallAt == null) p.userData.box.getWorldPosition(wp), (y += wp.y), n++;
+    home.y = 0.6 + Math.max(0, (1 - userZoom) / 0.38) * ((n ? y / n : 0.6) - 0.6);
+    if (!focus) goal.copy(home);
   };
   canvas.addEventListener('wheel', (ev) => (ev.preventDefault(), zoomBy(Math.exp(ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)))), { passive: false });
   const touches = new Map();
