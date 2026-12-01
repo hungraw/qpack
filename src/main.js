@@ -81,7 +81,7 @@ for (const [pane, input] of [['dep', 'qxAmt'], ['wd', 'wdAmt']]) $(pane).querySe
 const qx = () => globalThis.qorex?.native;
 let qxAddr = null;
 try { qxAddr = localStorage.getItem('qp-qx'); } catch {}
-const showQx = () => ($('depBtn').textContent = qxAddr ? 'Top up' : 'Connect QoreX');
+const showQx = () => { $('depBtn').textContent = qxAddr ? 'Top up' : 'Connect QoreX'; document.querySelector('[data-pane=wd]').hidden = !qxAddr; };
 showQx();
 const qxSay = (html) => { $('qxMsg').hidden = !html; $('qxMsg').innerHTML = html; };
 async function connect() {

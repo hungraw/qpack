@@ -95,13 +95,17 @@ export function mountTree(canvas, S, onPick) {
   function segGeo() {
     return mergeGeometries(segs.flatMap(([a, b, r0, r1, depth]) => {
       const len = a.distanceTo(b);
-      const g = new THREE.CylinderGeometry(r1, r0, len, 7, 1, true);
+      // Twigs get fewer sides and no joint ball: too thin to see either.
+      const thin = r0 < 0.04, tone = 0.85 + rnd() * 0.3;
+      const g = new THREE.CylinderGeometry(r1, r0, len, thin ? 5 : 8, 1, true);
+      // Darker where a branch leaves its parent, warm brown along it.
+      g.setAttribute('color', new THREE.Float32BufferAttribute([...Array(g.attributes.position.count).keys()].flatMap((i) => { const v = tone * (0.62 + 0.38 * (g.attributes.position.getY(i) / len + 0.5)); return [v * 1.08, v * 0.96, v * 0.92]; }), 3));
       g.translate(0, len / 2, 0);
       g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, b.clone().sub(a).normalize()));
       g.translate(a.x, a.y, a.z);
-      const j = new THREE.SphereGeometry(r0, 7, 5);
-      j.translate(a.x, a.y, a.z);
-      return [g.toNonIndexed(), j.toNonIndexed()].map((geo) => {
+      const j = thin ? null : new THREE.SphereGeometry(r0, 8, 5).translate(a.x, a.y, a.z);
+      j?.setAttribute('color', new THREE.Float32BufferAttribute(new Array(j.attributes.position.count * 3).fill(0.62 * tone), 3));
+      return [g.toNonIndexed(), j?.toNonIndexed()].filter(Boolean).map((geo) => {
         const n = geo.attributes.position.count;
         geo.setAttribute('aBase', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [a.x, a.y, a.z]).flat(), 3));
         geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(new Array(n).fill(depth), 1));
@@ -109,7 +113,40 @@ export function mountTree(canvas, S, onPick) {
       });
     }));
   }
-  tree.add(new THREE.Mesh(segGeo(), patch(S.material(S.bark), 'bark')));
+  const barkMat = patch(S.material(S.bark), 'bark');
+  barkMat.vertexColors = true;
+  tree.add(new THREE.Mesh(segGeo(), barkMat));
+
+  // One blossom painted once: five notched petals, white at the tips, deep pink at the heart, a ring of stamens.
+  const bloomTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const g = cv.getContext('2d');
+    g.translate(64, 64);
+    for (let i = 0; i < 5; i++) {
+      g.save();
+      g.rotate((i / 5) * Math.PI * 2);
+      const gr = g.createRadialGradient(0, 0, 3, 0, 0, 60);
+      gr.addColorStop(0, '#a83a5c'); gr.addColorStop(0.3, '#ecc3cf'); gr.addColorStop(1, '#ffffff');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(0, 0); g.bezierCurveTo(-34, -12, -32, -54, -7, -60); g.lineTo(0, -53); g.lineTo(7, -60); g.bezierCurveTo(32, -54, 34, -12, 0, 0);
+      g.fill();
+      g.restore();
+    }
+    g.fillStyle = '#7a1f3d';
+    g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(122,31,61,0.7)'; g.fillStyle = '#f2cf6b'; g.lineWidth = 1.2;
+    for (let i = 0; i < 14; i++) {
+      const an = (i / 14) * Math.PI * 2, r = 13 + (i % 3) * 3;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(an) * r, Math.sin(an) * r); g.stroke();
+      g.beginPath(); g.arc(Math.cos(an) * r, Math.sin(an) * r, 2, 0, 7); g.fill();
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const blossomMat = (mat) => Object.assign(mat, { map: bloomTex, alphaTest: 0.4, side: THREE.DoubleSide });
 
   // Five-petal blossoms, opening in a wave from the trunk outward.
   const shape = new THREE.Shape();
@@ -118,12 +155,14 @@ export function mountTree(canvas, S, onPick) {
     i ? shape.lineTo(r * Math.cos(t), r * Math.sin(t)) : shape.moveTo(r * Math.cos(t), r * Math.sin(t));
   }
   const spots = tips.filter((t) => t.depth >= 3);
-  const per = narrowStart ? 11 : 16;
+  const per = narrowStart ? 13 : 19;
   const count = spots.length * per;
-  const flowerGeo = new THREE.ShapeGeometry(shape);
+  // A painted card is 2 triangles; the old cut-out blossom was 29.
+  const flowerGeo = new THREE.PlaneGeometry(0.13, 0.13);
   const delays = new Float32Array(count);
-  const flowerMat = patch(S.material('#ffffff'), 'bloom');
-  flowerMat.side = THREE.DoubleSide;
+  const flowerMat = blossomMat(patch(S.material('#ffffff'), 'bloom'));
+  // Petals let light through, so a blossom in shade still glows a little.
+  Object.assign(flowerMat, { emissive: new THREE.Color('#4a2a32'), emissiveMap: bloomTex });
   const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, count);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
   let k = 0;
@@ -153,12 +192,21 @@ export function mountTree(canvas, S, onPick) {
   fg.fillStyle = S.field;
   fg.fillRect(0, 0, 1024, 1024);
   fg.lineCap = 'round';
+  // Strokes are batched by colour, alpha and width: a few dozen draws instead of 16,000.
+  const strokes = new Map();
   for (let i = 0; i < 16000; i++) {
     const x = rnd() * 1024, y = rnd() * 1024, l = 4 + rnd() * 9, an = rnd() * 6.28;
-    fg.strokeStyle = GRASS[Math.floor(rnd() * GRASS.length)];
-    fg.globalAlpha = 0.35 + rnd() * 0.4;
-    fg.lineWidth = 1 + rnd() * 1.5;
-    fg.beginPath(); fg.moveTo(x, y); fg.lineTo(x + Math.cos(an) * l, y + Math.sin(an) * l); fg.stroke();
+    const key = `${Math.floor(rnd() * GRASS.length)},${Math.floor(rnd() * 4)},${Math.floor(rnd() * 3)}`;
+    if (!strokes.has(key)) strokes.set(key, new Path2D());
+    const path = strokes.get(key);
+    path.moveTo(x, y); path.lineTo(x + Math.cos(an) * l, y + Math.sin(an) * l);
+  }
+  for (const [key, path] of strokes) {
+    const [col, al, w] = key.split(',').map(Number);
+    fg.strokeStyle = GRASS[col];
+    fg.globalAlpha = 0.4 + al * 0.1;
+    fg.lineWidth = 1.25 + w * 0.5;
+    fg.stroke(path);
   }
   fg.globalAlpha = 1;
   // A ragged outline: a soft core plus blobs round the rim.
@@ -220,8 +268,7 @@ export function mountTree(canvas, S, onPick) {
   }
   tree.add(tufts);
 
-  const fallen = new THREE.InstancedMesh(new THREE.ShapeGeometry(shape), S.material('#ffffff'), 420);
-  fallen.material.side = THREE.DoubleSide;
+  const fallen = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.11, 0.11), blossomMat(S.material('#ffffff')), 420);
   for (let i = 0; i < 420; i++) {
     const r = Math.sqrt(rnd()) * 3, a = rnd() * Math.PI * 2, sc = 0.5 + rnd() * 0.5;
     m.compose(new THREE.Vector3(Math.cos(a) * r, GROUND + 0.01, Math.sin(a) * r), q.setFromEuler(e.set(-Math.PI / 2 + (rnd() - 0.5) * 0.4, 0, rnd() * 6)), new THREE.Vector3(sc, sc, sc));

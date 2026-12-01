@@ -69,7 +69,7 @@ nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-
 .purse[inert]{translate:0 -12px;opacity:0;visibility:hidden;transition:translate .3s,opacity .3s,visibility 0s .3s}
 .purse .bal{font:400 44px/1 var(--display-family);font-variant-numeric:tabular-nums}.purse .bal small{font-size:.4em;margin-left:.2em}
 .purse .net{margin-top:6px;font-size:12px;color:var(--faint)}
-.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:16px}
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-top:16px}
 .acts button{padding:9px 0;border-radius:8px;border:1px solid color-mix(in oklab,var(--ink),transparent 80%);background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;transition:background .2s,color .2s}
 .acts button:hover{background:color-mix(in oklab,var(--ink),transparent 93%)}
 .acts button[aria-expanded=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
