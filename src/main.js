@@ -69,7 +69,7 @@ const hideWarn = () => { $('warn').hidden = true; try { localStorage.setItem('qp
 try { if (localStorage.getItem('qp-warn') === '1') $('warn').hidden = true; } catch {}
 $('warnX').onclick = hideWarn;
 document.querySelector('[data-copy=pk]').addEventListener('click', hideWarn);
-$('reveal').onclick = () => { const k = $('pk').classList.toggle('blur'); $('reveal').textContent = k ? 'Show key' : 'Hide key'; if (!k) hideWarn(); };
+$('reveal').onclick = () => { const k = $('pk').classList.toggle('blur'); $('reveal').textContent = k ? 'Show words' : 'Hide words'; if (!k) hideWarn(); };
 // A withdraw cannot be undone, so it asks once more before sending.
 let wdArmed = false;
 const wdDisarm = () => { wdArmed = false; $('wd').querySelector('.go').textContent = 'Withdraw'; $('wdMsg').textContent = ''; };
