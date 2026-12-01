@@ -41,6 +41,9 @@ const feedLine = (html) => ($('feed').innerHTML = `<span>${html}</span>`);
 // The headline shows once, from 0.5 s to about 20 s, or until a packet is opened.
 setTimeout(() => document.body.classList.add('quiet'), 20000);
 // Zooming in or out also clears the headline out of the way.
+// First visit only: one line on what to do, gone once a packet is picked.
+try { $('tapHint').hidden = localStorage.getItem('qp-hint') === '1'; } catch {}
+const hideHint = () => { $('tapHint').classList.add('out'); try { localStorage.setItem('qp-hint', '1'); } catch {} };
 const hush = () => document.body.classList.add('quiet');
 $('scene').addEventListener('wheel', hush, { passive: true });
 $('scene').addEventListener('touchmove', (e) => e.touches.length > 1 && hush(), { passive: true });
@@ -136,9 +139,10 @@ $('wd').onsubmit = async (e) => {
   msg.textContent = 'Sending…';
   try {
     if (!keyed) await ensureKey(me), (keyed = true);
-    await sendQor(me, qxAddr, amt);
+    const tx = await sendQor(me, qxAddr, amt);
     msg.className = 'hint ok';
-    msg.textContent = `Sent ${amt.toFixed(3)} QOR to QoreX.`;
+    // The one place the signing shows: a withdraw is the wallet's own hybrid-signed tx.
+    msg.innerHTML = `Sent ${amt.toFixed(3)} QOR to QoreX, signed with ML-DSA-87 and secp256k1. <a href="https://atomscan.com/testnet/qorechaintestnet/transactions/${tx}" target="_blank" rel="noopener">View</a>`;
     $('wdAmt').value = '';
   } catch (err) {
     msg.textContent = `Not sent: ${err.message}`;
@@ -320,6 +324,7 @@ function pickCard(p, i, look) {
   $('riddle').textContent = p.lock ?? '';
   sheet.hidden = false;
   document.body.classList.add('picked', 'quiet');
+  hideHint();
   history.replaceState(null, '', `#p=${p.addr}`);
 }
 // Without WebGL the packets show as a plain list; grabbing and dropping work the same.
@@ -596,7 +601,7 @@ async function sealing(rec, slot) {
     for (let k = 0; k < 8 && PACKETS[slot].sealing; k++) await refresh(), PACKETS[slot].sealing && (await sleep(1500));
     view.ping(slot);
     play('land', 0.4);
-    toast(`<span><b>Packet dropped</b>${rec.gift.toFixed(3)} QOR is on the tree</span>`, addr);
+    toast(`<span><b>Packet dropped</b>${rec.gift.toFixed(3)} QOR is on the tree, sealed with a post-quantum key</span>`, addr);
     feedLine(`<b class="you">You</b> hung a packet with ${rec.gift.toFixed(3)} QOR`);
   } catch (err) {
     for (const [a, i] of slotOf) if (i === slot) slotOf.delete(a);

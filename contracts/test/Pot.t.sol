@@ -197,4 +197,133 @@ contract PotTest is Test {
         vm.expectRevert("no voucher");
         pot.sponsor(next, holder, v, r, s);
     }
+
+    function test_fuzz_shareStaysWithinFiveToThirtyPercent(uint256 draw, uint96 balance) public {
+        vm.assume(balance > 0);
+        vm.deal(packet, balance);
+        _drop(uint64(block.timestamp + 1 hours), address(0));
+        uint256 id = pot.grab(packet, BOB, 0, 0, 0);
+        vm.prank(address(qtumd));
+        pot.onRandom(id, bytes32(draw));
+        uint256 got = BOB.balance;
+        // Either a share inside the advertised range, or the whole packet when what would be left is dust.
+        // Even the biggest share leaves 70%, so the packet only empties when that 70% is under the dust line.
+        if (got == balance) assertLt(uint256(balance) * 70 / 100, 0.001 ether);
+        else {
+            assertGe(got, uint256(balance) * 5 / 100);
+            assertLe(got, uint256(balance) * 30 / 100);
+            assertGe(packet.balance, 0.001 ether);
+        }
+    }
+
+    function test_grabberThatRefusesPaymentDoesNotJamTheDraw() public {
+        _drop(uint64(block.timestamp + 1 hours), address(0));
+        address refuser = address(new Refuser());
+        uint256 id = pot.grab(packet, refuser, 0, 0, 0);
+        vm.prank(address(qtumd));
+        pot.onRandom(id, bytes32(0));
+        assertEq(packet.balance, 1 ether);
+        (address left,) = pot.pending(id);
+        assertEq(left, address(0));
+    }
+
+    function test_voucherCannotTopUpAPacketAlreadyOpen() public {
+        vm.deal(address(pot), 100 ether);
+        _drop(uint64(block.timestamp + 1 hours), address(0));
+        uint256 holderKey = 0x5EED;
+        address holder = vm.addr(holderKey);
+        bytes32 result;
+        for (uint256 i;; i++) {
+            result = bytes32(i);
+            if (uint256(keccak256(abi.encode(result, 1))) % 10 == 0 && uint256(keccak256(abi.encode(result, 2))) % 1001 > 0) break;
+        }
+        uint256 id = pot.grab(packet, holder, 0, 0, 0);
+        vm.prank(address(qtumd));
+        pot.onRandom(id, result);
+        (uint8 v, bytes32 r, bytes32 s) = _sign(holderKey, keccak256(abi.encode("qpack/sponsor", block.chainid, address(pot), packet)));
+        vm.expectRevert("registered");
+        pot.sponsor(packet, holder, v, r, s);
+    }
+
+    function test_deadlineMayBeSixHoursFiveMinutesAndNoMore() public {
+        vm.expectRevert("bad deadline");
+        this.drop(uint64(block.timestamp + 6 hours + 5 minutes + 1));
+        vm.expectRevert("bad deadline");
+        this.drop(uint64(block.timestamp));
+        this.drop(uint64(block.timestamp + 6 hours + 5 minutes));
+    }
+}
+
+contract Refuser {
+    receive() external payable {
+        revert("no thanks");
+    }
+}
+
+/// Random grabs, draws and sponsorships, to check the pot never promises more than it holds.
+contract Handler is Test {
+    Pot pot;
+    MockQtumd qtumd;
+    address packet;
+    uint256[] public holders;
+    uint256 n;
+
+    constructor(Pot pot_, MockQtumd qtumd_, address packet_) {
+        pot = pot_;
+        qtumd = qtumd_;
+        packet = packet_;
+    }
+
+    function grabAndDraw(uint256 who, bytes32 result) external {
+        uint256 key = bound(who, 1, 50);
+        address grabber = vm.addr(key);
+        if (pot.grabbed(packet, grabber)) return;
+        uint256 id = pot.grab(packet, grabber, 0, 0, 0);
+        vm.prank(address(qtumd));
+        pot.onRandom(id, result);
+        holders.push(key);
+    }
+
+    function sponsor(uint256 pick) external {
+        if (holders.length == 0) return;
+        uint256 key = holders[pick % holders.length];
+        if (pot.voucher(vm.addr(key)) == 0) return;
+        address next = vm.addr(1000 + ++n);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, keccak256(abi.encode("qpack/sponsor", block.chainid, address(pot), next)));
+        pot.sponsor(next, vm.addr(key), v, r, s);
+    }
+
+    function topUpPot(uint96 amount) external {
+        vm.deal(address(pot), address(pot).balance + bound(amount, 0, 10 ether));
+    }
+
+    function owed() external view returns (uint256 sum) {
+        for (uint256 key = 1; key <= 50; key++) sum += pot.voucher(vm.addr(key));
+    }
+}
+
+contract PotInvariantTest is Test {
+    Pot pot;
+    Handler handler;
+
+    function setUp() public {
+        vm.warp(1_800_000_000);
+        MockQtumd qtumd = new MockQtumd();
+        pot = new Pot(qtumd);
+        uint256 key = 0xA11CE;
+        address packet = vm.addr(key);
+        vm.signAndAttachDelegation(address(pot.packetCode()), key);
+        vm.deal(packet, 100 ether);
+        vm.deal(address(pot), 100 ether);
+        uint64 deadline = uint64(block.timestamp + 6 hours);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, keccak256(abi.encode("qpack/drop", block.chainid, address(pot), packet, deadline, address(0), keccak256("hi"))));
+        pot.register(packet, deadline, address(0), "hi", v, r, s);
+        handler = new Handler(pot, qtumd, packet);
+        targetContract(address(handler));
+    }
+
+    function invariant_vouchersAddUpAndThePotCoversThem() public view {
+        assertEq(handler.owed(), pot.reserved());
+        assertGe(address(pot).balance, pot.reserved());
+    }
 }

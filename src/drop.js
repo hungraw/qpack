@@ -57,8 +57,12 @@ export async function seal(rec, me, onStep) {
     await relay('install', { authorization: await key.signAuthorization({ contractAddress: dep.packetCode, chainId: 9800, nonce: Number(consent.nonce) }) });
     await waitFor(async () => !!(await pub.getCode({ address: pk.evm })));
   }
-  // A grabber's voucher from an earlier lucky grab tops this packet up before it opens.
-  if ((await read('voucher')) > 0n) {
+  // A grabber's voucher from an earlier lucky grab tops this packet up before it opens. The chain only honours a
+  // post-quantum-keyed account's ECDSA signature while that account has an EVM window open, so the holder opens a
+  // short one first; worth it only when the voucher beats its fee.
+  if ((await read('voucher')) > 60_000_000_000_000_000n) {
+    const win = await fetchEvmWindow({ rest: REST, address: me.cosmos }).catch(() => null);
+    if (!(win?.live ?? win?.window?.live)) await sendNative(me, [openEvmWindowMsg({ sender: me.cosmos, blocks: 300, maxTxs: 1, maxValue: '1' })]).catch(() => {});
     const { v, r, s } = parseSignature(await privateKeyToAccount(me.privateKey).sign({ hash: hashOf(['string', 'uint256', 'address', 'address'], ['qpack/sponsor', 9800n, POT, pk.evm]) }));
     await relay('sponsor', { packet: pk.evm, holder: me.evm, v: Number(v), r, s }).catch(() => {});
   }

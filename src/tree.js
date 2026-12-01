@@ -622,7 +622,7 @@ export function mountTree(canvas, S, onPick) {
   scene.add(sparks);
 
   scene.add(new THREE.HemisphereLight(S.sky, S.ground, S.hemi));
-  const sun = new THREE.DirectionalLight('#ffffff', S.sun);
+  const sun = new THREE.DirectionalLight('#fff3e2', S.sun);
   scene.add(sun, sun.target);
 
   const controls = new OrbitControls(camera, canvas);

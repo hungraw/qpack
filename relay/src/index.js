@@ -28,9 +28,10 @@ const SWEEP_DELAY = 60;
 const LOG_SPAN = 8000;
 const LOGS = new Map();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// The bot keeps one packet open: 2 QOR for 6 h, with the next one sealed before the current one runs low.
-const BOT = { gift: parseEther('2'), fees: parseEther('0.3'), seconds: 6 * 3600, lead: 15 * 60, low: parseEther('0.3') };
-const BOT_NOTES = ['There is always one open.', 'Fresh one, help yourself.', 'Another for the tree.', 'From the bot, with blossoms.', 'Take a bit, leave a bit.'];
+// The bot keeps eight packets open, 0.5 to 1 QOR each for 6 h, sealing one at a time, and stops short of the
+// QOR the relay needs for grab fees.
+const BOT = { count: 8, fees: parseEther('0.3'), seconds: 6 * 3600, lead: 15 * 60, low: parseEther('0.1'), reserve: parseEther('8') };
+const BOT_NOTES = ['There are always a few open.', 'Fresh one, help yourself.', 'Another for the tree.', 'From the bot, with blossoms.', 'Take a bit, leave a bit.'];
 const NO_LOCK = '0x0000000000000000000000000000000000000000';
 
 const chainOf = (env) => defineChain({ id: 9800, name: 'QoreChain testnet', nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 }, rpcUrls: { default: { http: [env.RPC_URL] } } });
@@ -142,24 +143,28 @@ export class Relay extends DurableObject {
 
   /** One step of sealing the bot's next packet per tick; each step checks the chain, so a failed one is simply retried. */
   async botStep() {
-    const open = await this.ctx.storage.get('bot:open');
     const now = Math.floor(Date.now() / 1000);
-    if (open && open.deadline - now > BOT.lead && (await this.client.getBalance({ address: open.evm })) > BOT.low) return;
+    let open = (await this.ctx.storage.get('bot:open')) ?? [];
+    if (!Array.isArray(open)) open = [open];
+    const left = await Promise.all(open.map((o) => this.client.getBalance({ address: o.evm })));
+    open = open.filter((o, i) => o.deadline - now > BOT.lead && left[i] > BOT.low);
+    await this.ctx.storage.put('bot:open', open);
     let b = await this.ctx.storage.get('bot:next');
+    if (!b && (open.length >= BOT.count || (await this.client.getBalance({ address: this.account.address })) < BOT.reserve)) return;
     if (!b) {
       const rand = () => bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
       const key = rand(), evm = privateKeyToAccount(key).address;
-      b = { key, seed: rand(), evm, cosmos: hexToBech32(evm, 'qor') };
+      b = { key, seed: rand(), evm, cosmos: hexToBech32(evm, 'qor'), gift: String(parseEther('0.5') + BigInt(Math.floor(Math.random() * 50)) * 10n ** 16n) };
       await this.ctx.storage.put('bot:next', b);
     }
     const rest = this.env.REST_URL, signer = loadSigner(signerWasm), who = { cosmos: b.cosmos, key: b.key, seed: b.seed };
     const sign = (digest) => { const x = signer.ecdsaSign(hexToBytes(b.key), hexToBytes(digest)); return { r: bytesToHex(x.slice(0, 32)), s: bytesToHex(x.slice(32, 64)), yParity: x[64] }; };
     const [balance, code] = await Promise.all([this.client.getBalance({ address: b.evm }), this.client.getCode({ address: b.evm })]);
     if (!b.funded) {
-      await this.send(b.evm, '0x', GAS.fees, BOT.gift + BOT.fees);
+      await this.send(b.evm, '0x', GAS.fees, BigInt(b.gift ?? parseEther('2')) + BOT.fees);
       return this.ctx.storage.put('bot:next', { ...b, funded: true });
     }
-    if (balance < BOT.gift) return;
+    if (balance < BigInt(b.gift ?? parseEther('2'))) return;
     if (!(await fetchPqcStatus({ rest, address: b.cosmos })).registered) {
       const seed = hexToBytes(b.seed), publicKey = signer.mldsaPublic(seed);
       const pop = signer.mldsaSign(seed, proofOfPossessionSignBytes({ chainId: 'qorechain-diana', account: b.cosmos, publicKey }));
@@ -185,7 +190,7 @@ export class Relay extends DurableObject {
     ));
     const { r, s, yParity } = sign(h);
     await this.call(this.env.POT, encodeFunctionData({ abi: POT_ABI, functionName: 'register', args: [b.evm, deadline, NO_LOCK, note, 27 + yParity, r, s] }), GAS.register);
-    await this.ctx.storage.put('bot:open', { evm: b.evm, deadline: Number(deadline) });
+    await this.ctx.storage.put('bot:open', [...open, { evm: b.evm, deadline: Number(deadline) }]);
     await this.ctx.storage.delete('bot:next');
   }
 
