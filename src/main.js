@@ -297,11 +297,11 @@ function pickCard(p, i, look) {
 function plainView() {
   document.body.classList.add('no-gl');
   const look = { w: 1, h: 1.35, style: 1 }, ol = $('plain').querySelector('ol');
-  plainList = () => (ol.innerHTML = PACKETS.map((p, i) => p.gone ? '' : `<li><button type="button" data-i="${i}"><span>${p.note}<small>From ${p.from}, ends in ${p.ends}</small></span><b>${p.left.toFixed(3)} QOR</b></button></li>`).join(''));
+  plainList = () => (ol.innerHTML = PACKETS.map((p, i) => p.gone || p.sealing ? '' : `<li><button type="button" data-i="${i}"><span>${p.note}<small>From ${p.from}, ends in ${p.ends}</small></span><b>${p.left.toFixed(3)} QOR</b></button></li>`).join(''));
   ol.onclick = (e) => { const b = e.target.closest('button'); if (b) pickCard(PACKETS[+b.dataset.i], +b.dataset.i, look); };
   plainList();
   const noop = () => {};
-  return { grab: noop, reveal: noop, reset: noop, setFocus: noop, ping: noop, fall: noop, respawn: noop, pick: (i) => pickCard(PACKETS[i], i, look), screenPos: () => ({ x: innerWidth / 2, y: innerHeight / 3 }) };
+  return { grab: noop, reveal: noop, reset: noop, setFocus: noop, ping: noop, fall: noop, respawn: noop, update: noop, pick: (i) => pickCard(PACKETS[i], i, look), screenPos: () => ({ x: innerWidth / 2, y: innerHeight / 3 }) };
 }
 let view;
 try { if (location.search.includes('nogl')) throw 0; view = mountTree($('scene'), { ...STYLE, packets: PACKETS }, pickCard); } catch { view = plainView(); }
