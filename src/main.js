@@ -26,7 +26,8 @@ const stats = () => {
   $('sent').innerHTML = mine.slice(0, 6).map((p) => `<li><span>${p.closed ? `${p.given.toFixed(3)} QOR given` : `${p.left.toFixed(3)} of ${(p.left + p.given).toFixed(3)} QOR left`}<small>${p.grabs} grab${p.grabs === 1 ? '' : 's'}${p.closed ? '' : `, ends in ${p.ends}`}</small></span><span>${p.closed ? '<em>Ended</em>' : ''}</span></li>`).join('');
   const got = evm ? pot.paid.filter((x) => x.grabber === evm).reverse() : [];
   if (got.length) $('mine').innerHTML = got.slice(0, 6).map((x) => `<li class="you"><span>${x.amount.toFixed(3)} QOR<small>from ${pot.packets.get(x.packet)?.from ?? 'a packet'}</small></span><span></span></li>`).join('');
-  $('statOpened').textContent = pot.paid.length.toLocaleString('en-GB');
+  // Shown once the older history is in, so the count never jumps.
+  $('statOpened').textContent = pot.full ? pot.paid.length.toLocaleString('en-GB') : '';
   $('statPackets').textContent = live.length;
   $('statQor').textContent = live.reduce((a, p) => a + p.left, 0).toFixed(1);
 };

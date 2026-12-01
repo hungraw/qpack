@@ -32,7 +32,7 @@ export function endsIn(deadline) {
 }
 
 /** Everything known about the Pot, kept up to date by sync(). tail is the oldest block read so far. */
-export const pot = { packets: new Map(), paid: [], head: null, tail: null };
+export const pot = { packets: new Map(), paid: [], head: null, tail: null, full: false };
 const FIRST = BigInt(dep.block);
 // Every packet still open was dropped within the last 6 h 5 min, well inside this many blocks.
 const RECENT = 20_000n;
@@ -72,7 +72,10 @@ async function read(from, to, me) {
  * The first call reads only recent blocks, so the tree fills fast; later calls fill in older history a piece at a time. */
 export async function sync(me) {
   const head = await pub.getBlockNumber(), firstCall = pot.head === null;
-  if (firstCall) pot.head = pot.tail = head - RECENT > FIRST ? head - RECENT : FIRST;
+  if (firstCall) {
+    pot.head = pot.tail = head - RECENT > FIRST ? head - RECENT : FIRST;
+    pot.full = pot.tail === FIRST;
+  }
   const before = pot.paid.length;
   await read(pot.head, head, me);
   pot.head = head + 1n;
@@ -85,6 +88,7 @@ export async function sync(me) {
     orphans = [];
     for (const log of waiting) apply(log, me);
     pot.paid.sort((x, y) => Number(x.block - y.block));
+    pot.full = pot.tail === FIRST;
   }
   const now = Date.now() / 1000;
   // A packet is over at its deadline or once it is down to dust.
