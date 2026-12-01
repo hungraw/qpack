@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mountTree } from './tree.js';
+import { myWallet, balanceOf, sendQor, ensureKey, nativeAddress, feeOf, CHAIN_ID } from './wallet.js';
+import { MsgSend } from 'cosmjs-types/cosmos/bank/v1beta1/tx';
 
 const mat = (c, em) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, emissive: em ?? '#000000' });
 const STYLE = { material: mat, fog: '#cdd3d4', shadow: 'rgba(40,50,55,0.4)',
@@ -87,11 +89,6 @@ const panes = document.querySelectorAll('.acts button');
 panes.forEach((b) => (b.onclick = () => {
   const open = b.getAttribute('aria-expanded') !== 'true';
   panes.forEach((o) => { o.setAttribute('aria-expanded', o === b && open); $(o.dataset.pane).hidden = !(o === b && open); });
-  // The real wallet sees deposits by polling its balance; ?deposit fakes one arriving.
-  if (open && b.dataset.pane === 'dep' && location.search.includes('deposit') && !b.dataset.sent) {
-    b.dataset.sent = 1;
-    setTimeout(() => { land(1); play('land', 0.5); $('dep').querySelector('.hint').innerHTML = '<span class="ok">Received 1.000 QOR.</span> Send more any time.'; }, 4000);
-  }
 }));
 document.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => {
   navigator.clipboard?.writeText($(b.dataset.copy).textContent);
@@ -109,25 +106,61 @@ $('reveal').onclick = () => { const k = $('pk').classList.toggle('blur'); $('rev
 let wdArmed = false;
 const wdDisarm = () => { wdArmed = false; $('wd').querySelector('.go').textContent = 'Withdraw'; $('wdMsg').textContent = ''; };
 $('wdTo').oninput = $('wdAmt').oninput = wdDisarm;
-$('wdMax').onclick = () => (($('wdAmt').value = balance.toFixed(3)), wdDisarm());
-$('wd').onsubmit = (e) => {
+// A send pays its own fee, plus a one-off fee the first time to register the wallet's post-quantum key.
+let keyed = false;
+const spendable = () => Math.max(0, Math.floor((balance - feeOf(200_000) - (keyed ? 0 : feeOf(400_000))) * 1000) / 1000);
+$('wdMax').onclick = () => (($('wdAmt').value = spendable().toFixed(3)), wdDisarm());
+$('wd').onsubmit = async (e) => {
   e.preventDefault();
-  const to = $('wdTo').value.trim(), amt = parseFloat($('wdAmt').value), msg = $('wdMsg');
+  const raw = $('wdTo').value.trim(), to = nativeAddress(raw), amt = parseFloat($('wdAmt').value), msg = $('wdMsg');
   msg.className = 'hint bad';
-  if (!/^0x[0-9a-fA-F]{40}$/.test(to)) return (msg.textContent = 'That is not a valid address.');
-  if (!(amt > 0) || amt > balance + 1e-9) return (msg.textContent = `Enter an amount up to ${balance.toFixed(3)} QOR.`);
+  if (!me || busy) return;
+  if (!to) return (msg.textContent = 'That is not a valid address.');
+  if (!(amt > 0) || amt > spendable() + 1e-9) return (msg.textContent = `Enter an amount up to ${spendable().toFixed(3)} QOR.`);
   if (!wdArmed) {
     wdArmed = true;
     msg.className = 'hint';
-    msg.textContent = `Send ${amt.toFixed(3)} QOR to ${to.slice(0, 6)}…${to.slice(-4)}? This can't be undone.`;
+    msg.textContent = `Send ${amt.toFixed(3)} QOR to ${raw.slice(0, 6)}…${raw.slice(-4)}? This can't be undone.`;
     return ($('wd').querySelector('.go').textContent = 'Confirm withdraw');
   }
   wdDisarm();
-  balance -= amt;
-  $('bal').textContent = $('bal2').textContent = balance.toFixed(3);
-  msg.className = 'hint ok';
-  msg.textContent = `Sent ${amt.toFixed(3)} QOR to ${to.slice(0, 6)}…${to.slice(-4)}.`;
-  $('wdAmt').value = '';
+  busy = true;
+  msg.className = 'hint';
+  msg.textContent = 'Sending…';
+  try {
+    if (!keyed) await ensureKey(me), (keyed = true);
+    await sendQor(me, to, amt);
+    msg.className = 'hint ok';
+    msg.textContent = `Sent ${amt.toFixed(3)} QOR to ${raw.slice(0, 6)}…${raw.slice(-4)}.`;
+    $('wdAmt').value = '';
+  } catch (err) {
+    msg.textContent = `Not sent: ${err.message}`;
+  }
+  busy = false;
+  poll();
+};
+// Deposit from QoreX: the wallet builds, hybrid-signs and sends a transfer to this browser's wallet.
+const qx = () => globalThis.qorex?.native;
+$('qorex').onclick = () => {
+  if (!qx()?.capabilities?.includes?.('signAndBroadcast')) return ($('depMsg').innerHTML = 'QoreX is not here. Install the <a href="https://docs.qorechain.io/qorex/overview/" target="_blank" rel="noopener">QoreX extension</a>, or update it.');
+  $('qorex').hidden = true;
+  $('qxRow').hidden = false;
+  $('qxAmt').focus();
+};
+$('qxGo').onclick = async () => {
+  const amt = parseFloat($('qxAmt').value), p = qx();
+  if (!(amt > 0)) return;
+  try {
+    await p.enable(CHAIN_ID);
+    const from = (await p.getKey(CHAIN_ID)).bech32Address;
+    const value = MsgSend.encode(MsgSend.fromPartial({ fromAddress: from, toAddress: me.cosmos, amount: [{ denom: 'uqor', amount: String(Math.round(amt * 1e6)) }] })).finish();
+    const r = await p.signAndBroadcast({ chainId: CHAIN_ID, messages: [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value }], memo: 'Qpack deposit' });
+    if (r.code !== 0) throw new Error(`refused with code ${r.code}`);
+    $('depMsg').textContent = 'Sent from QoreX. It shows up in a few seconds.';
+  } catch (err) {
+    if (/rejected/i.test(err.message)) return;
+    $('depMsg').textContent = /testnet|diana|chain/i.test(err.message) ? 'Switch QoreX to testnet, then try again.' : `Not sent: ${err.message}`;
+  }
 };
 // A tap anywhere else closes an open menu.
 document.addEventListener('pointerdown', (e) => {
@@ -204,9 +237,25 @@ const play = (n, vol = 0.5) => {
 $('sound').onclick = () => setSound(!soundOn());
 // Browsers only allow sound after a tap, so a saved "on" waits for the first one.
 try { if (localStorage.getItem('qp-sound') === '1') $('sound').setAttribute('aria-pressed', 'true'), addEventListener('pointerdown', () => setSound(true), { once: true }); } catch {}
-// Sample starting balance for testing; the real wallet starts at 0.
-let balance = 5;
-$('bal').textContent = $('bal2').textContent = balance.toFixed(3);
+// The wallet lives in this browser. Its balance is read every few seconds; anything new lands with a chip.
+let balance = 0, me = null, busy = false, hold = false, seen = false;
+const showBal = () => ($('bal').textContent = $('bal2').textContent = balance.toFixed(3));
+async function poll() {
+  if (!me || hold) return;
+  const now = await balanceOf(me.evm).catch(() => balance);
+  if (hold) return;
+  if (seen && now > balance + 1e-6) land(now - balance), play('land', 0.5);
+  else balance = now, showBal();
+  seen = true;
+}
+myWallet().then((a) => {
+  me = a;
+  $('addr').textContent = a.cosmos;
+  $('pk').textContent = a.mnemonic;
+  poll();
+  setInterval(poll, 4000);
+});
+showBal();
 const QTUMD = '<a href="https://github.com/hungraw/qtum" target="_blank" rel="noopener">Qtum\'d</a>';
 const step = (k) => ['s1', 's2', 's3'].forEach((s, i) => { $(s).classList.toggle('done', i < k); $(s).classList.toggle('on', i === k); });
 // Money landed: the share flies to the wallet, which counts up and flashes a credit.
