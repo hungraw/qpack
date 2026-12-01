@@ -35,6 +35,9 @@ export const wei = (x) => Number(BigInt(x)) / 1e18;
 // Native fees are 0.13 uqor per unit of gas.
 const FEE = 0.13;
 export const feeOf = (gas) => (gas * FEE) / 1e6;
+// A hybrid send or window uses about 190k gas, and the fee is charged on the limit, not on what is used.
+export const SEND_GAS = 250_000;
+export const KEY_GAS = 400_000;
 
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
 const rest = async (path) => {
@@ -86,7 +89,7 @@ export async function ensureKey(a) {
 }
 
 export const sendQor = async (from, to, qor) =>
-  sendNative(from, [(await sdk()).msg.bank.send({ fromAddress: from.cosmos, toAddress: to, amount: [{ denom: 'uqor', amount: String(Math.round(qor * 1e6)) }] })], { gas: 400_000 });
+  sendNative(from, [(await sdk()).msg.bank.send({ fromAddress: from.cosmos, toAddress: to, amount: [{ denom: 'uqor', amount: String(Math.round(qor * 1e6)) }] })], { gas: SEND_GAS });
 
 export const balanceOf = async (evm) => wei(await rpc('eth_getBalance', [evm, 'latest']));
 

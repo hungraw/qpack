@@ -7,7 +7,7 @@ import {
 import { createPublicClient, encodeAbiParameters, http, keccak256, parseAbi, parseSignature, toBytes, zeroAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import dep from '../contracts/deployments/testnet.json';
-import { RPC, REST, sendNative, sendQor, ensureKey, isKeyed, balanceOf, sleep } from './wallet.js';
+import { RPC, REST, SEND_GAS, sendNative, sendQor, ensureKey, isKeyed, balanceOf, sleep } from './wallet.js';
 import { POT, relay, answerKey } from './pot.js';
 
 const pub = createPublicClient({ transport: http(RPC) });
@@ -62,7 +62,7 @@ export async function seal(rec, me, onStep) {
   // short one first; worth it only when the voucher beats its fee.
   if ((await read('voucher')) > 60_000_000_000_000_000n) {
     const win = await fetchEvmWindow({ rest: REST, address: me.cosmos }).catch(() => null);
-    if (!(win?.live ?? win?.window?.live)) await sendNative(me, [openEvmWindowMsg({ sender: me.cosmos, blocks: 300, maxTxs: 1, maxValue: '1' })]).catch(() => {});
+    if (!(win?.live ?? win?.window?.live)) await sendNative(me, [openEvmWindowMsg({ sender: me.cosmos, blocks: 300, maxTxs: 1, maxValue: '1' })], { gas: SEND_GAS }).catch(() => {});
     const { v, r, s } = parseSignature(await privateKeyToAccount(me.privateKey).sign({ hash: hashOf(['string', 'uint256', 'address', 'address'], ['qpack/sponsor', 9800n, POT, pk.evm]) }));
     await relay('sponsor', { packet: pk.evm, holder: me.evm, v: Number(v), r, s }).catch(() => {});
   }

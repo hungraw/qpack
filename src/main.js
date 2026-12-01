@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mountTree } from './tree.js';
-import { myWallet, balanceOf, sendQor, ensureKey, isKeyed, feeOf, sleep, CHAIN_ID } from './wallet.js';
+import { myWallet, balanceOf, sendQor, ensureKey, isKeyed, feeOf, SEND_GAS, KEY_GAS, sleep, CHAIN_ID } from './wallet.js';
 import { pot, sync, grab, paidTo, answerKey, leaders, endsIn, short, BOT } from './pot.js';
 
 const mat = (c, em) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, emissive: em ?? '#000000' });
@@ -71,6 +71,7 @@ $('purseClose').onclick = () => setPurse(false);
 const panes = document.querySelectorAll('.acts button');
 panes.forEach((b) => (b.onclick = async () => {
   if (b.dataset.pane !== 'key' && !qxAddr && !(await connect())) return;
+  if (b.dataset.pane === 'wd') wdNote();
   const open = b.getAttribute('aria-expanded') !== 'true';
   panes.forEach((o) => { o.setAttribute('aria-expanded', o === b && open); $(o.dataset.pane).hidden = !(o === b && open); });
 }));
@@ -88,7 +89,12 @@ document.querySelector('[data-copy=pk]').addEventListener('click', hideWarn);
 $('reveal').onclick = () => { const k = $('pk').classList.toggle('blur'); $('reveal').textContent = k ? 'Show words' : 'Hide words'; if (!k) hideWarn(); };
 // A send pays its own fee, plus a one-off fee the first time to register the wallet's post-quantum key.
 let keyed = false;
-const spendable = () => Math.max(0, Math.floor((balance - feeOf(400_000) - (keyed ? 0 : feeOf(400_000))) * 1000) / 1000);
+const spendable = () => Math.max(0, Math.floor((balance - feeOf(SEND_GAS) - (keyed ? 0 : feeOf(KEY_GAS))) * 1000) / 1000);
+// Said before the first send, so the one-off key fee is no surprise.
+const wdNote = () => { const m = $('wdMsg'); if (m.textContent && !m.dataset.note) return; m.className = 'hint'; m.dataset.note = keyed ? '' : '1'; m.textContent = keyed ? '' : `Your first send also registers this wallet's post-quantum key: a one-off ${feeOf(KEY_GAS).toFixed(3)} QOR, then ${feeOf(SEND_GAS).toFixed(4)} QOR per send.`; };
+// From the top-up click until the QOR lands, the balance shows it is waiting.
+let waitTimer;
+const waiting = (on) => { document.body.classList.toggle('waiting', on); clearTimeout(waitTimer); if (on) waitTimer = setTimeout(() => waiting(false), 90_000); };
 for (const [pane, input] of [['dep', 'qxAmt'], ['wd', 'wdAmt']]) $(pane).querySelectorAll('.quick button').forEach((b) => (b.onclick = () => ($(input).value = (b.dataset.q === 'max' ? spendable() : +b.dataset.q).toFixed(3))));
 // QoreX is the way in and out: top-ups come from it, withdraws go back to it.
 const qx = () => globalThis.qorex?.native;
@@ -116,6 +122,7 @@ $('dep').onsubmit = async (e) => {
   const amt = parseFloat($('qxAmt').value);
   if (!(amt > 0) || !me) return;
   qxSay('');
+  waiting(true);
   try {
     await qx().enable(CHAIN_ID);
     const from = (await qx().getKey(CHAIN_ID)).bech32Address;
@@ -124,6 +131,7 @@ $('dep').onsubmit = async (e) => {
     const r = await qx().signAndBroadcast({ chainId: CHAIN_ID, messages: [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value }], memo: 'Qpack top-up' });
     if (r.code !== 0) throw new Error(`refused with code ${r.code}`);
   } catch (err) {
+    waiting(false);
     if (/rejected/i.test(err.message)) return;
     qxSay(/testnet|diana|chain/i.test(err.message) ? 'Switch QoreX to testnet, then try again.' : `Not sent: ${err.message}`);
   }
@@ -231,7 +239,7 @@ async function poll() {
   if (!evm || hold) return;
   const now = await balanceOf(evm).catch(() => balance);
   if (hold) return;
-  if (seen && now > balance + 1e-6) land(now - balance), play('land', 0.5);
+  if (seen && now > balance + 1e-6) land(now - balance), play('land', 0.5), waiting(false);
   else balance = now, showBal();
   seen = true;
 }
