@@ -1,9 +1,8 @@
 // The in-browser wallet: a 24-word phrase kept in this browser, hybrid-signed native txs, and EVM reads.
-import {
-  EthNativeSigner, deriveUnifiedAccount, generateMnemonic, msg, fetchPqcStatus, buildRegisterPqcKeyMsg,
-  signProofOfPossession, hexToBech32,
-} from '@qorechain/sdk';
 import { createPublicClient, defineChain, formatEther, hexToBytes, http, isAddress } from 'viem';
+
+// The SDK is big and only needed to sign, so it loads after the tree.
+const sdk = () => import('@qorechain/sdk');
 
 export const RELAY = import.meta.env.VITE_RELAY;
 // The chain's REST API sends no CORS headers: the dev server proxies it, the relay does in production.
@@ -42,7 +41,7 @@ const broadcaster = {
 
 /** A hybrid (secp256k1 plus ML-DSA-87) native tx; classical only for the key registration itself. */
 export async function sendNative(a, messages, { gas = 400_000, signMode = 'hybrid' } = {}) {
-  const { account } = await rest(`/cosmos/auth/v1beta1/accounts/${a.cosmos}`);
+  const [{ account }, { EthNativeSigner }] = await Promise.all([rest(`/cosmos/auth/v1beta1/accounts/${a.cosmos}`), sdk()]);
   const out = await new EthNativeSigner(a, { rest: REST, signMode }).signAndBroadcast(broadcaster, {
     chainId: CHAIN_ID,
     accountNumber: BigInt(account.account_number),
@@ -54,26 +53,28 @@ export async function sendNative(a, messages, { gas = 400_000, signMode = 'hybri
   return out.transactionHash;
 }
 
-export const isKeyed = async (a) => (await fetchPqcStatus({ rest: REST, address: a.cosmos })).registered;
+export const isKeyed = async (a) => (await (await sdk()).fetchPqcStatus({ rest: REST, address: a.cosmos })).registered;
 
 /** Every account registers its ML-DSA key once, with a classical tx, before any hybrid one. */
 export async function ensureKey(a) {
+  const { fetchPqcStatus, signProofOfPossession, buildRegisterPqcKeyMsg } = await sdk();
   if ((await fetchPqcStatus({ rest: REST, address: a.cosmos })).registered) return null;
   const proofOfPossession = signProofOfPossession({ chainId: CHAIN_ID, account: a.cosmos, keypair: a.pqc });
   const m = buildRegisterPqcKeyMsg(a.cosmos, { pqcKeypair: a.pqc, ecdsaPubkey: hexToBytes(a.publicKey), proofOfPossession });
   return sendNative(a, [m], { signMode: 'classical' });
 }
 
-export const sendQor = (from, to, qor) =>
-  sendNative(from, [msg.bank.send({ fromAddress: from.cosmos, toAddress: to, amount: [{ denom: 'uqor', amount: String(Math.round(qor * 1e6)) }] })], { gas: 400_000 });
+export const sendQor = async (from, to, qor) =>
+  sendNative(from, [(await sdk()).msg.bank.send({ fromAddress: from.cosmos, toAddress: to, amount: [{ denom: 'uqor', amount: String(Math.round(qor * 1e6)) }] })], { gas: 400_000 });
 
 /** Accepts a 0x or qor1 address and gives the native one. */
-export const nativeAddress = (s) => (isAddress(s) ? hexToBech32(s, 'qor') : /^qor1[02-9ac-hj-np-z]{38}$/.test(s) ? s : null);
+export const nativeAddress = async (s) => (isAddress(s) ? (await sdk()).hexToBech32(s, 'qor') : /^qor1[02-9ac-hj-np-z]{38}$/.test(s) ? s : null);
 
 export const balanceOf = async (evm) => Number(formatEther(await pub.getBalance({ address: evm })));
 
 /** This browser's wallet, made on first visit. */
 export async function myWallet() {
+  const { generateMnemonic, deriveUnifiedAccount } = await sdk();
   let words = null;
   try { words = localStorage.getItem('qp-words'); } catch {}
   if (!words) {

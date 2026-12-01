@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { mountTree } from './tree.js';
 import { myWallet, balanceOf, sendQor, ensureKey, isKeyed, nativeAddress, feeOf, sleep, CHAIN_ID } from './wallet.js';
-import { MsgSend } from 'cosmjs-types/cosmos/bank/v1beta1/tx';
-import { newPacket, seal, unsealed, STEPS } from './drop.js';
 import { pot, sync, grab, paidTo, answerKey, leaders, endsIn, short, BOT } from './pot.js';
 
 const mat = (c, em) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, emissive: em ?? '#000000' });
@@ -16,14 +14,17 @@ const PACKETS = Array.from({ length: 24 }, empty);
 const $ = (id) => document.getElementById(id);
 let balance = 0, me = null, busy = false, hold = false, seen = false;
 let plainList = null;
-const who = (a) => (a === BOT ? 'Qpack bot' : me && a === me.evm ? 'You' : short(a));
+// The address is kept so packets and balance can load before the signing code has.
+let evm = null;
+try { evm = localStorage.getItem('qp-evm'); } catch {}
+const who = (a) => (a === BOT ? 'Qpack bot' : evm && a === evm ? 'You' : short(a));
 const stats = () => {
   plainList?.();
   const all = [...pot.packets.values()], live = all.filter((p) => !p.closed);
-  const mine = all.filter((p) => me && p.sender === me.evm).reverse();
+  const mine = all.filter((p) => evm && p.sender === evm).reverse();
   $('sentBox').hidden = !mine.length;
   $('sent').innerHTML = mine.slice(0, 6).map((p) => `<li><span>${p.closed ? `${p.given.toFixed(3)} QOR given` : `${p.left.toFixed(3)} of ${(p.left + p.given).toFixed(3)} QOR left`}<small>${p.grabs} grab${p.grabs === 1 ? '' : 's'}${p.closed ? '' : `, ends in ${p.ends}`}</small></span><span>${p.closed ? '<em>Ended</em>' : ''}</span></li>`).join('');
-  const got = me ? pot.paid.filter((x) => x.grabber === me.evm).reverse() : [];
+  const got = evm ? pot.paid.filter((x) => x.grabber === evm).reverse() : [];
   if (got.length) $('mine').innerHTML = got.slice(0, 6).map((x) => `<li class="you"><span>${x.amount.toFixed(3)} QOR<small>from ${pot.packets.get(x.packet)?.from ?? 'a packet'}</small></span><span></span></li>`).join('');
   $('statOpened').textContent = pot.paid.length.toLocaleString('en-GB');
   $('statPackets').textContent = live.length;
@@ -39,7 +40,7 @@ const showTab = (k = tab) => {
   tab = k;
   document.querySelectorAll('.tabs button').forEach((b, i) => b.setAttribute('aria-selected', i === k));
   $('tabNote').textContent = TABS[k][0];
-  const list = leaders()[k], fmt = TABS[k][1], at = me ? list.findIndex(([a]) => a === me.evm) : -1;
+  const list = leaders()[k], fmt = TABS[k][1], at = evm ? list.findIndex(([a]) => a === evm) : -1;
   $('ranks').innerHTML = (list.length ? list.slice(0, 5).map(([a, q], i) => `<li${i === at ? ' class="you"' : ''}><i>${i + 1}</i><span>${who(a)}</span><span>${fmt(q)}</span></li>`).join('') : '<li class="empty">Nobody yet.</li>')
     + (at < 0 || at >= 5 ? `<li class="me"><i>${at < 0 ? '–' : at + 1}</i><span>You</span><span>${fmt(at < 0 ? 0 : list[at][1])}</span></li>` : '');
 };
@@ -80,7 +81,7 @@ const spendable = () => Math.max(0, Math.floor((balance - feeOf(400_000) - (keye
 $('wdMax').onclick = () => (($('wdAmt').value = spendable().toFixed(3)), wdDisarm());
 $('wd').onsubmit = async (e) => {
   e.preventDefault();
-  const raw = $('wdTo').value.trim(), to = nativeAddress(raw), amt = parseFloat($('wdAmt').value), msg = $('wdMsg');
+  const raw = $('wdTo').value.trim(), to = await nativeAddress(raw), amt = parseFloat($('wdAmt').value), msg = $('wdMsg');
   msg.className = 'hint bad';
   if (!me || busy) return;
   if (!to) return (msg.textContent = 'That is not a valid address.');
@@ -121,6 +122,7 @@ $('qxGo').onclick = async () => {
   try {
     await p.enable(CHAIN_ID);
     const from = (await p.getKey(CHAIN_ID)).bech32Address;
+    const { MsgSend } = await import('cosmjs-types/cosmos/bank/v1beta1/tx');
     const value = MsgSend.encode(MsgSend.fromPartial({ fromAddress: from, toAddress: me.cosmos, amount: [{ denom: 'uqor', amount: String(Math.round(amt * 1e6)) }] })).finish();
     const r = await p.signAndBroadcast({ chainId: CHAIN_ID, messages: [{ typeUrl: '/cosmos.bank.v1beta1.MsgSend', value }], memo: 'Qpack deposit' });
     if (r.code !== 0) throw new Error(`refused with code ${r.code}`);
@@ -208,8 +210,8 @@ try { if (localStorage.getItem('qp-sound') === '1') $('sound').setAttribute('ari
 // The wallet lives in this browser. Its balance is read every few seconds; anything new lands with a chip.
 const showBal = () => ($('bal').textContent = $('bal2').textContent = balance.toFixed(3));
 async function poll() {
-  if (!me || hold) return;
-  const now = await balanceOf(me.evm).catch(() => balance);
+  if (!evm || hold) return;
+  const now = await balanceOf(evm).catch(() => balance);
   if (hold) return;
   if (seen && now > balance + 1e-6) land(now - balance), play('land', 0.5);
   else balance = now, showBal();
@@ -217,12 +219,15 @@ async function poll() {
 }
 myWallet().then((a) => {
   me = a;
+  evm = a.evm;
+  try { localStorage.setItem('qp-evm', evm); } catch {}
   $('addr').textContent = a.cosmos;
   $('pk').textContent = a.mnemonic;
   isKeyed(a).then((k) => (keyed = k), () => {});
   poll();
-  setInterval(poll, 4000);
 });
+poll();
+setInterval(poll, 4000);
 showBal();
 const QTUMD = '<a href="https://github.com/hungraw/qtum" target="_blank" rel="noopener">Qtum\'d</a>';
 const step = (k) => ['s1', 's2', 's3'].forEach((s, i) => { $(s).classList.toggle('done', i < k); $(s).classList.toggle('on', i === k); });
@@ -521,7 +526,7 @@ for (const seg of ['mkEnds', 'mkLock']) [...$(seg).children].forEach((b) => (b.o
   if (seg === 'mkLock') showLib(b.textContent);
 }));
 const SECONDS = { '15 min': 900, '1 h': 3600, '6 h': 21600 };
-make.onsubmit = (e) => {
+make.onsubmit = async (e) => {
   e.preventDefault();
   const amt = parseFloat($('mkAmt').value), lock = pressed('mkLock'), msg = $('mkMsg');
   const ask = $('mkAsk').value.trim(), ans = $('mkAns').value.trim();
@@ -532,7 +537,7 @@ make.onsubmit = (e) => {
   if (lock !== 'None' && (!ask || !ans)) return (msg.textContent = 'Add a question and its answer.');
   if (slot < 0) return (msg.textContent = 'Every branch is taken right now. Try again in a minute.');
   const note = $('mkNote').value.trim() || 'Good luck.';
-  const rec = newPacket({ gift: amt, seconds: SECONDS[pressed('mkEnds')], note, kind: lock === 'None' ? null : lock, question: lock === 'None' ? null : ask, answer: lock === 'None' ? null : ans, sender: me.evm });
+  const rec = (await import('./drop.js')).newPacket({ gift: amt, seconds: SECONDS[pressed('mkEnds')], note, kind: lock === 'None' ? null : lock, question: lock === 'None' ? null : ask, answer: lock === 'None' ? null : ans, sender: me.evm });
   PACKETS[slot] = { sealing: true, from: 'You', note, left: amt, grabs: 0, ends: '' };
   dropped(slot, amt);
   sealing(rec, slot);
@@ -553,12 +558,12 @@ make.onsubmit = (e) => {
 const sealNote = (k) => {
   let t = document.querySelector('.toast.seal');
   if (!t) document.querySelector('.toast')?.remove(), (t = Object.assign(document.createElement('div'), { className: 'toast seal', role: 'status' })), document.body.append(t);
-  t.innerHTML = `<span><b class="ink">Sealing your packet</b>Step ${k} of ${STEPS}. Keep this tab open.</span>`;
+  t.innerHTML = `<span><b class="ink">Sealing your packet</b>Step ${k} of 6. Keep this tab open.</span>`;
 };
 async function sealing(rec, slot) {
   sealNote(1);
   try {
-    const addr = await seal(rec, me, sealNote);
+    const addr = await (await import('./drop.js')).seal(rec, me, sealNote);
     slotOf.set(addr, slot);
     // The RPC can lag a block or two behind the relay's receipt.
     for (let k = 0; k < 8 && PACKETS[slot].sealing; k++) await refresh(), PACKETS[slot].sealing && (await sleep(1500));
@@ -575,11 +580,11 @@ async function sealing(rec, slot) {
 // The tree follows the chain: open packets drop onto free branches, ended ones fall off, and payouts show in the feed.
 const slotOf = new Map();
 const paidLine = (x) => `<b>${who(x.grabber)}</b> grabbed ${x.amount.toFixed(3)} QOR from ${pot.packets.get(x.packet)?.from ?? 'a packet'}`;
-let first = true, running = null;
+let first = true, running = null, resumed = false;
 // One refresh at a time, so the same events are never counted twice.
 const refresh = () => (running ??= update().finally(() => (running = null)));
 async function update() {
-  const paid = await sync(me.evm).catch(() => null);
+  const paid = await sync(evm).catch(() => null);
   if (!paid) return;
   // On the first load, wait until the tree has grown before hanging anything.
   if (first) await sleep(Math.max(0, 2400 - performance.now()));
@@ -599,7 +604,7 @@ async function update() {
     slotOf.set(p.addr, i);
     view.respawn(i, p);
   }
-  const news = first ? pot.paid.slice(-1) : paid.filter((x) => x.grabber !== me.evm);
+  const news = first ? pot.paid.slice(-1) : paid.filter((x) => x.grabber !== evm);
   for (const x of news) {
     feedLine(paidLine(x));
     if (!first && slotOf.has(x.packet)) view.ping(slotOf.get(x.packet));
@@ -609,7 +614,7 @@ async function update() {
     else history.replaceState(null, '', location.pathname + location.search), toast('<span><b class="ink">This packet is gone</b>It was emptied or ran out of time. Try another on the tree.</span>');
   }
   // Packets left half-sealed by a closed tab carry on.
-  if (first) for (const rec of unsealed()) {
+  if (me && !resumed && (resumed = true)) for (const rec of (await import('./drop.js')).unsealed()) {
     const i = PACKETS.findIndex((x) => x.gone && !x.sealing);
     if (i < 0) break;
     PACKETS[i] = { sealing: true, from: 'You', note: rec.note, left: rec.gift, grabs: 0, ends: '' };
@@ -621,7 +626,7 @@ async function update() {
   if (!board.inert) showTab();
 }
 (async function loop() {
-  if (me) await refresh();
+  await refresh();
   setTimeout(loop, 4000);
 })();
 // The open card keeps its numbers live.
