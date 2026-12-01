@@ -1,5 +1,5 @@
 // Reads the Pot contract's events into packets, grabs and payouts, and sends grabs through the relay.
-import { encodeAbiParameters, formatEther, getAddress, keccak256, parseAbiItem, parseSignature, toBytes } from 'viem';
+import { encodeAbiParameters, formatEther, getAddress, keccak256, parseAbiItem, parseSignature, toBytes, zeroAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import dep from '../contracts/deployments/testnet.json';
 import { pub, RELAY, sleep } from './wallet.js';
@@ -15,13 +15,11 @@ const EVENTS = [
 // The RPC refuses log queries much wider than this.
 const SPAN = 8000n;
 const DUST = 0.001;
-const NO_LOCK = '0x0000000000000000000000000000000000000000';
 
 export const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-export const norm = (x) => String(x ?? '').toLowerCase().replace(/\s+/g, '');
+const norm = (x) => String(x ?? '').toLowerCase().replace(/\s+/g, '');
 
 // The note field carries the sender's words, the lock question and who sent it, as JSON.
-export const packNote = (o) => JSON.stringify(o);
 const readNote = (s) => { try { const o = JSON.parse(s); return typeof o === 'object' && o ? o : { n: s }; } catch { return { n: s }; } };
 
 export function endsIn(deadline) {
@@ -40,8 +38,8 @@ function apply(log, me) {
   if (log.eventName === 'Dropped') {
     const o = readNote(a.note), f = o.f && /^0x[0-9a-fA-F]{40}$/.test(o.f) ? getAddress(o.f) : null;
     P.set(a.packet, {
-      addr: a.packet, deadline: Number(a.deadline), lockAddr: a.lock === NO_LOCK ? null : a.lock,
-      note: String(o.n ?? '').slice(0, 120), lock: a.lock === NO_LOCK ? undefined : String(o.q ?? 'Answer to open'), lockName: o.k ? `${o.k} lock` : undefined,
+      addr: a.packet, deadline: Number(a.deadline), lockAddr: a.lock === zeroAddress ? null : a.lock,
+      note: String(o.n ?? '').slice(0, 120), lock: a.lock === zeroAddress ? undefined : String(o.q ?? 'Answer to open'), lockName: o.k ? `${o.k} lock` : undefined,
       sender: f, from: f === BOT ? 'Qpack bot' : f === me ? 'You' : f ? short(f) : short(a.packet),
       left: 0, given: 0, grabs: 0, yours: false, sponsored: false, ends: endsIn(Number(a.deadline)), block: log.blockNumber,
     });
@@ -79,10 +77,7 @@ export async function sync(me) {
   return pot.paid.slice(before);
 }
 
-const grabHash = (packet, grabber) => keccak256(encodeAbiParameters(
-  [{ type: 'string' }, { type: 'uint256' }, { type: 'address' }, { type: 'address' }, { type: 'address' }],
-  ['qpack/grab', 9800n, POT, packet, grabber],
-));
+export const hashOf = (types, values) => keccak256(encodeAbiParameters(types.map((type) => ({ type })), values));
 /** The lock's key comes from the answer and the packet, so the same answer opens nothing else. */
 export const answerKey = (packet, answer) => privateKeyToAccount(keccak256(toBytes(`qpack/answer|${packet.toLowerCase()}|${norm(answer)}`)));
 
@@ -97,9 +92,8 @@ export async function relay(path, body) {
 export async function grab(p, grabber, answer) {
   let sig = {};
   if (p.lockAddr) {
-    const k = answerKey(p.addr, answer);
-    if (k.address !== p.lockAddr) throw new Error('wrong answer');
-    const { v, r, s } = parseSignature(await k.sign({ hash: grabHash(p.addr, grabber) }));
+    const h = hashOf(['string', 'uint256', 'address', 'address', 'address'], ['qpack/grab', 9800n, POT, p.addr, grabber]);
+    const { v, r, s } = parseSignature(await answerKey(p.addr, answer).sign({ hash: h }));
     sig = { v: Number(v), r, s };
   }
   const hash = await relay('grab', { packet: p.addr, grabber, ...sig });

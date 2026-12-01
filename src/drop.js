@@ -4,14 +4,13 @@
 import {
   authorizeEvmDelegationMsg, deriveUnifiedAccount, fetchEvmDelegationConsent, fetchEvmWindow, generateMnemonic, openEvmWindowMsg,
 } from '@qorechain/sdk';
-import { encodeAbiParameters, keccak256, parseAbi, parseSignature, toBytes } from 'viem';
+import { keccak256, parseAbi, parseSignature, toBytes, zeroAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import dep from '../contracts/deployments/testnet.json';
 import { pub, REST, sendNative, sendQor, ensureKey, balanceOf, sleep } from './wallet.js';
-import { POT, relay, answerKey } from './pot.js';
+import { POT, relay, answerKey, hashOf } from './pot.js';
 
 const POT_ABI = parseAbi(['function packets(address) view returns (uint64 deadline, address lock)', 'function voucher(address) view returns (uint256)']);
-const NO_LOCK = '0x0000000000000000000000000000000000000000';
 // The Pot refuses a deadline more than 6 h 5 min away; the window must also outlast it by the sweep delay.
 const MAX_BLOCKS = 17_280;
 export const STEPS = 6;
@@ -69,7 +68,7 @@ export async function seal(rec, me, onStep) {
   }
   onStep(6);
   const end = BigInt(Math.floor(Date.now() / 1000) + rec.seconds);
-  const lock = rec.answer ? answerKey(pk.evm, rec.answer).address : NO_LOCK;
+  const lock = rec.answer ? answerKey(pk.evm, rec.answer).address : zeroAddress;
   const note = JSON.stringify({ n: rec.note, q: rec.question || undefined, k: rec.kind || undefined, f: rec.sender });
   const h = hashOf(['string', 'uint256', 'address', 'address', 'uint64', 'address', 'bytes32'], ['qpack/drop', 9800n, POT, pk.evm, end, lock, keccak256(toBytes(note))]);
   const { v, r, s } = parseSignature(await key.sign({ hash: h }));
@@ -77,8 +76,6 @@ export async function seal(rec, me, onStep) {
   await pub.waitForTransactionReceipt({ hash: tx });
   return finish(rec, pk.evm);
 }
-
-const hashOf = (types, values) => keccak256(encodeAbiParameters(types.map((type) => ({ type })), values));
 
 function finish(rec, addr) {
   save(load().filter((x) => x.words !== rec.words));
