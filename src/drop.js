@@ -26,28 +26,29 @@ export function newPacket({ gift, seconds, note, kind, question, answer, sender 
   return rec;
 }
 
-/** Runs (or resumes) every step; onStep(k) reports progress from 1 to STEPS. Returns the packet's 0x address. */
+/** Runs (or resumes) every step; onStep(k, address) reports progress from 1 to STEPS. Returns the packet's 0x address. */
 export async function seal(rec, me, onStep) {
   const pk = await deriveUnifiedAccount(rec.words);
   const key = privateKeyToAccount(pk.privateKey);
+  const step = (k) => onStep(k, pk.evm);
   const read = (fn) => pub.readContract({ address: POT, abi: POT_ABI, functionName: fn, args: [fn === 'voucher' ? me.evm : pk.evm] });
   const [code, [deadline]] = await Promise.all([pub.getCode({ address: pk.evm }), read('packets')]);
   if (deadline > 0n) return finish(rec, pk.evm);
 
-  onStep(1);
+  step(1);
   if (!code && (await balanceOf(pk.evm)) < rec.gift * 0.99) {
     await ensureKey(me);
     await sendQor(me, pk.cosmos, rec.gift);
   }
-  onStep(2);
+  step(2);
   if (!code) {
     await relay('fees', { packet: pk.evm }).catch((e) => { if (!/already/.test(e.message)) throw e; });
     // Once the key is registered the fees have landed and part is spent, so a resumed sealing skips the wait.
     if (!(await isKeyed(pk))) await waitFor(async () => (await balanceOf(pk.evm)) > rec.gift + 0.2);
   }
-  onStep(3);
+  step(3);
   await ensureKey(pk);
-  onStep(4);
+  step(4);
   if (!code) {
     await sendNative(pk, [authorizeEvmDelegationMsg({ sender: pk.cosmos, delegate: dep.packetCode, blocks: 300 })]);
     const consent = await fetchEvmDelegationConsent({ rest: REST, address: pk.cosmos });
@@ -59,7 +60,7 @@ export async function seal(rec, me, onStep) {
     const { v, r, s } = parseSignature(await privateKeyToAccount(me.privateKey).sign({ hash: hashOf(['string', 'uint256', 'address', 'address'], ['qpack/sponsor', 9800n, POT, pk.evm]) }));
     await relay('sponsor', { packet: pk.evm, holder: me.evm, v: Number(v), r, s }).catch(() => {});
   }
-  onStep(5);
+  step(5);
   const win = await fetchEvmWindow({ rest: REST, address: pk.cosmos }).catch(() => null);
   if (!(win?.live ?? win?.window?.live)) {
     // Blocks come about every 1.4 s; counting them at 1.3 s keeps the window open past the deadline and the sweep.
@@ -67,7 +68,7 @@ export async function seal(rec, me, onStep) {
     const value = Math.ceil(((await balanceOf(pk.evm)) + 1) * 1e6);
     await sendNative(pk, [openEvmWindowMsg({ sender: pk.cosmos, blocks, maxTxs: 1000, maxValue: String(value) })]);
   }
-  onStep(6);
+  step(6);
   const end = BigInt(Math.floor(Date.now() / 1000) + rec.seconds);
   const lock = rec.answer ? answerKey(pk.evm, rec.answer).address : zeroAddress;
   const note = JSON.stringify({ n: rec.note, q: rec.question || undefined, k: rec.kind || undefined, f: rec.sender });

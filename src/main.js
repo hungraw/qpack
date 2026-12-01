@@ -554,7 +554,11 @@ const sealNote = (k) => {
 async function sealing(rec, slot) {
   sealNote(1);
   try {
-    const addr = await seal(rec, me, sealNote);
+    // The slot is claimed as soon as the address is known, so a refresh never hangs the packet twice.
+    const addr = await seal(rec, me, (k, a) => (sealNote(k), slotOf.set(a, slot)));
+    // Already hanging elsewhere (registered before this tab last closed): that branch keeps it.
+    const at = slotOf.get(addr);
+    if (at != null && at !== slot) (PACKETS[slot] = empty()), view.fall(slot), (slot = at);
     slotOf.set(addr, slot);
     // The RPC can lag a block or two behind the relay's receipt.
     for (let k = 0; k < 8 && PACKETS[slot].sealing; k++) await refresh(), PACKETS[slot].sealing && (await sleep(1500));
@@ -563,6 +567,7 @@ async function sealing(rec, slot) {
     toast(`<span><b>Packet dropped</b>${rec.gift.toFixed(3)} QOR is on the tree</span>`, addr);
     feedLine(`<b class="you">You</b> hung a packet with ${rec.gift.toFixed(3)} QOR`);
   } catch (err) {
+    for (const [a, i] of slotOf) if (i === slot) slotOf.delete(a);
     PACKETS[slot] = empty();
     view.fall(slot);
     toast(`<span><b class="ink">Not sealed yet</b>${err.message.split(' (')[0]}. It carries on when you reload.</span>`);
