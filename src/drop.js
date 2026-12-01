@@ -14,7 +14,6 @@ const POT_ABI = parseAbi(['function packets(address) view returns (uint64 deadli
 const NO_LOCK = '0x0000000000000000000000000000000000000000';
 // The Pot refuses a deadline more than 6 h 5 min away; the window must also outlast it by the sweep delay.
 const MAX_BLOCKS = 17_280;
-export const STEPS = 6;
 
 const load = () => { try { return JSON.parse(localStorage.getItem('qp-seal') ?? '[]'); } catch { return []; } };
 const save = (list) => { try { localStorage.setItem('qp-seal', JSON.stringify(list)); } catch {} };
@@ -27,7 +26,7 @@ export function newPacket({ gift, seconds, note, kind, question, answer, sender 
   return rec;
 }
 
-/** Runs (or resumes) every step; onStep(k) reports progress from 1 to STEPS. Returns the packet's 0x address. */
+/** Runs (or resumes) every step; onStep(k) reports progress from 1 to 6. Returns the packet's 0x address. */
 export async function seal(rec, me, onStep) {
   const pk = await deriveUnifiedAccount(rec.words);
   const key = privateKeyToAccount(pk.privateKey);
@@ -42,8 +41,9 @@ export async function seal(rec, me, onStep) {
   }
   onStep(2);
   if (!code) {
-    await relay('fees', { packet: pk.evm }).catch((e) => { if (!/already/.test(e.message)) throw e; });
-    await waitFor(async () => (await balanceOf(pk.evm)) > rec.gift + 0.2);
+    // On a resume the fees may already be partly spent, so only a fresh top-up is waited for.
+    const sent = await relay('fees', { packet: pk.evm }).then(() => true, (e) => { if (!/already/.test(e.message)) throw e; });
+    if (sent) await waitFor(async () => (await balanceOf(pk.evm)) > rec.gift + 0.2);
   }
   onStep(3);
   await ensureKey(pk);
