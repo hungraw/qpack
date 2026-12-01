@@ -7,7 +7,7 @@ import {
 import { keccak256, parseAbi, parseSignature, toBytes, zeroAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import dep from '../contracts/deployments/testnet.json';
-import { pub, REST, sendNative, sendQor, ensureKey, balanceOf, sleep } from './wallet.js';
+import { pub, REST, sendNative, sendQor, ensureKey, isKeyed, balanceOf, sleep } from './wallet.js';
 import { POT, relay, answerKey, hashOf } from './pot.js';
 
 const POT_ABI = parseAbi(['function packets(address) view returns (uint64 deadline, address lock)', 'function voucher(address) view returns (uint256)']);
@@ -42,7 +42,8 @@ export async function seal(rec, me, onStep) {
   onStep(2);
   if (!code) {
     await relay('fees', { packet: pk.evm }).catch((e) => { if (!/already/.test(e.message)) throw e; });
-    await waitFor(async () => (await balanceOf(pk.evm)) > rec.gift + 0.2);
+    // Once the key is registered the fees have landed and part is spent, so a resumed sealing skips the wait.
+    if (!(await isKeyed(pk))) await waitFor(async () => (await balanceOf(pk.evm)) > rec.gift + 0.2);
   }
   onStep(3);
   await ensureKey(pk);
