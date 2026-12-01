@@ -96,8 +96,20 @@ export function mountTree(canvas, S, onPick) {
     return mergeGeometries(segs.flatMap(([a, b, r0, r1, depth]) => {
       const len = a.distanceTo(b);
       // Twigs get fewer sides and no joint ball: too thin to see either.
-      const thin = r0 < 0.04, tone = 0.85 + rnd() * 0.3;
-      const g = new THREE.CylinderGeometry(r1, r0, len, thin ? 5 : 8, 1, true);
+      const thin = r0 < 0.04, thick = r0 >= 0.08, tone = 0.85 + rnd() * 0.3, off = rnd() * 6;
+      const g = new THREE.CylinderGeometry(r1, r0, len, thin ? 5 : thick ? 14 : 8, thick ? 8 : thin ? 1 : 2, true);
+      // Knots and ridges round the girth, a flare at the root; bark texture runs along the branch.
+      const pos = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i) / len + 0.5, an = Math.atan2(pos.getZ(i), pos.getX(i));
+        let k = thin ? 1 : 1 + 0.07 * Math.sin(an * 5 + y * 9 + off) + 0.05 * Math.sin(an * 3 - y * 14 + off * 2);
+        if (depth === 0) k *= 1 + 0.75 * Math.pow(1 - y, 6);
+        // Thick limbs bow a little between their ends, so they read as wood, not pipe.
+        const bow = thick ? Math.sin(y * Math.PI) * r0 * 0.5 : 0;
+        pos.setX(i, pos.getX(i) * k + bow * Math.cos(off)); pos.setZ(i, pos.getZ(i) * k + bow * Math.sin(off));
+        uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(r0 * 14)), uv.getY(i) * len * 1.4);
+      }
+      g.computeVertexNormals();
       // Darker where a branch leaves its parent, warm brown along it.
       g.setAttribute('color', new THREE.Float32BufferAttribute([...Array(g.attributes.position.count).keys()].flatMap((i) => { const v = tone * (0.62 + 0.38 * (g.attributes.position.getY(i) / len + 0.5)); return [v * 1.08, v * 0.96, v * 0.92]; }), 3));
       g.translate(0, len / 2, 0);
@@ -113,8 +125,36 @@ export function mountTree(canvas, S, onPick) {
       });
     }));
   }
+  // Bark painted once: wavy dark fissures along the grain, pale horizontal marks like a peach tree's.
+  const barkTex = (() => {
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 256;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#d9d0c8';
+    g.fillRect(0, 0, 128, 256);
+    g.strokeStyle = '#2b201c';
+    for (let i = 0; i < 30; i++) {
+      const x = rnd() * 128, w1 = 1 + Math.floor(rnd() * 3), w2 = 3 + Math.floor(rnd() * 4), p1 = rnd() * 6, p2 = rnd() * 6;
+      g.lineWidth = 1.5 + rnd() * 3.5;
+      g.globalAlpha = 0.45 + rnd() * 0.45;
+      const pts = [];
+      // Whole waves per height, so the texture also tiles along the branch.
+      for (let y = 0; y <= 256; y += 8) pts.push([x + 5 * Math.sin((y / 256) * w1 * 6.283 + p1) + 2 * Math.sin((y / 256) * w2 * 6.283 + p2), y]);
+      // Drawn again one width over each side, so the texture tiles round the branch.
+      for (const dx of [-128, 0, 128]) { g.beginPath(); pts.forEach(([px, py], n) => (n ? g.lineTo(px + dx, py) : g.moveTo(px + dx, py))); g.stroke(); }
+    }
+    g.fillStyle = '#f2ebe2';
+    for (let i = 0; i < 70; i++) { g.globalAlpha = 0.4 + rnd() * 0.4; g.fillRect(rnd() * 128, rnd() * 256, 4 + rnd() * 10, 1.5); }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  })();
   const barkMat = patch(S.material(S.bark), 'bark');
-  barkMat.vertexColors = true;
+  // Lighter than the old flat bark, since the texture now carries the dark fissures.
+  barkMat.color.set('#6a564c');
+  Object.assign(barkMat, { vertexColors: true, map: barkTex, bumpMap: barkTex, bumpScale: 4 });
   tree.add(new THREE.Mesh(segGeo(), barkMat));
 
   // One blossom painted once: five notched petals, white at the tips, deep pink at the heart, a ring of stamens.
