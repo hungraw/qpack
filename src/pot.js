@@ -32,8 +32,12 @@ export function endsIn(deadline) {
   return `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
 }
 
-/** Everything known about the Pot, kept up to date by sync(). */
-export const pot = { packets: new Map(), paid: [], head: BigInt(dep.block) - 1n };
+/** Everything known about the Pot, kept up to date by sync(). tail is the oldest block read so far. */
+export const pot = { packets: new Map(), paid: [], head: null, tail: null };
+const FIRST = BigInt(dep.block);
+// Every packet still open was dropped within the last 6 h 5 min, well inside this many blocks.
+const RECENT = 20_000n;
+let orphans = [];
 
 function apply(log, me) {
   const a = log.args, P = pot.packets;
@@ -47,7 +51,8 @@ function apply(log, me) {
     });
   }
   const p = P.get(a.packet);
-  if (!p) return;
+  // A grab whose packet was dropped before the blocks read so far waits for the older history.
+  if (!p) return void (pot.tail > FIRST && orphans.push(log));
   if (log.eventName === 'Grabbed') { p.grabs += 1; if (a.grabber === me) p.yours = true; }
   if (log.eventName === 'Sponsored') p.sponsored = true;
   if (log.eventName === 'Paid' && a.ok) {
@@ -57,26 +62,43 @@ function apply(log, me) {
   }
 }
 
-/** Reads new events since the last call, then the balance of every packet still open. Returns the new Paid events. */
-export async function sync(me) {
-  const head = await pub.getBlockNumber();
+async function read(from, to, me) {
   const ranges = [];
-  for (let from = pot.head + 1n; from <= head; from += SPAN) ranges.push([from, from + SPAN - 1n < head ? from + SPAN - 1n : head]);
-  const before = pot.paid.length;
+  for (let f = from; f <= to; f += SPAN) ranges.push([f, f + SPAN - 1n < to ? f + SPAN - 1n : to]);
   const batches = await Promise.all(ranges.map(([fromBlock, toBlock]) => pub.getLogs({ address: POT, events: EVENTS, fromBlock, toBlock })));
   for (const log of batches.flat()) apply(log, me);
-  pot.head = head;
+}
+
+/** Reads new events since the last call, then the balance of every packet still open. Returns the new Paid events.
+ * The first call reads only recent blocks, so the tree fills fast; later calls fill in older history a piece at a time. */
+export async function sync(me) {
+  const head = await pub.getBlockNumber(), firstCall = pot.head === null;
+  if (firstCall) pot.head = pot.tail = head - RECENT > FIRST ? head - RECENT : FIRST;
+  const before = pot.paid.length;
+  await read(pot.head, head, me);
+  pot.head = head + 1n;
+  const fresh = pot.paid.slice(before);
+  if (!firstCall && pot.tail > FIRST) {
+    const from = pot.tail - 5n * SPAN > FIRST ? pot.tail - 5n * SPAN : FIRST;
+    await read(from, pot.tail - 1n, me);
+    pot.tail = from;
+    const waiting = orphans;
+    orphans = [];
+    for (const log of waiting) apply(log, me);
+    pot.paid.sort((x, y) => Number(x.block - y.block));
+  }
   const now = Date.now() / 1000;
+  // A packet is over at its deadline or once it is down to dust.
+  for (const p of pot.packets.values()) if (p.deadline < now) p.closed = true;
   const open = [...pot.packets.values()].filter((p) => !p.closed);
   const bals = await Promise.all(open.map((p) => pub.getBalance({ address: p.addr })));
   open.forEach((p, i) => {
     p.left = Number(formatEther(bals[i]));
     p.ends = endsIn(p.deadline);
     p.urgent = p.deadline - now < 300;
-    // A packet is over at its deadline or once it is down to dust.
-    if (p.deadline < now || p.left < DUST) p.closed = true;
+    if (p.left < DUST) p.closed = true;
   });
-  return pot.paid.slice(before);
+  return fresh;
 }
 
 const grabHash = (packet, grabber) => keccak256(encodeAbiParameters(
