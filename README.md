@@ -4,7 +4,11 @@ Red packets with random shares on QoreChain. Live on testnet at [qpack.pages.dev
 
 Drop some QOR in a packet, and anyone who finds it can grab a share of what is left. Each share is drawn at random by Qtum'd (verifiable randomness on QoreChain), so even the sender cannot tell how big it will be.
 
-Built for the Quantum Pass category of [Build Before Q-Day](https://build.qorechain.io). Work in progress.
+Built for the Quantum Pass category of [Build Before Q-Day](https://build.qorechain.io).
+
+[![Qpack](docs/media/cover.png)](docs/media/qpack.mp4)
+
+[Watch the 69-second video](docs/media/qpack.mp4): a real grab and a real drop on testnet, then how a packet is sealed.
 
 ## How it plays
 
@@ -38,15 +42,24 @@ A packet is not a deposit in a contract. Each packet is its own wallet, and the 
 
 `cd contracts && forge test`: 13 tests on the Pot and Packet contracts, including a fuzz test on the 5 to 30% share and an invariant run (128,000 random grabs, draws and sponsorships) checking that vouchers always add up to what the pot has promised and that the pot always holds it. Each test was checked by breaking the line it covers and seeing it fail.
 
-## Status
+## Tested on testnet
 
-- Mechanics tested live on testnet (results to come).
-- App, contracts and site: in progress.
+All with real transactions through the live site and relay:
+
+- Deposit, withdraw, and a drop sealed in about a minute.
+- Open grabs paid about 8 seconds after the click; a locked grab refused with the wrong answer and paid with the right one.
+- One grab per wallet per packet, and no grab after the deadline.
+- Leftovers swept to the pot after the deadline, and a voucher won and spent on the holder's next packet.
+
+## AI usage
+
+- How the project was built with Claude Code: [AI_USAGE.md](AI_USAGE.md).
 
 ## Credits
 
 - Scaffolded with [create-qorechain-dapp](https://www.npmjs.com/package/create-qorechain-dapp) (fullstack-web template) and built on [`@qorechain/sdk`](https://github.com/qorechain/qorechain-sdk).
 - Randomness from [Qtum'd](https://github.com/hungraw/qtum), used as an outside service.
+- Video voice by ElevenLabs; music and sound made in code.
 
 ## Licence
 
