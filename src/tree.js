@@ -529,7 +529,7 @@ export function mountTree(canvas, S, onPick) {
     lastMove = [ev.clientX, ev.clientY, now];
     if (!still) windTarget = Math.min(1 + speed * 1.1, 2.6);
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects(packets.filter((p) => p.visible && p.userData.fallAt == null).map((p) => p.userData.hit))[0];
+    const hit = ray.intersectObjects(packets.filter((p) => p.visible && p.userData.fallAt == null && !p.userData.data.sealing).map((p) => p.userData.hit))[0];
     hover = hit ? hit.object.userData.packet : null;
     canvas.style.cursor = hover ? 'pointer' : 'grab';
   }
@@ -657,7 +657,7 @@ export function mountTree(canvas, S, onPick) {
         if (d.pingAt == null) d.box.material.emissive.copy(d.glowBase).lerp(hot, 0.22 + 0.18 * Math.sin(t * 3.5));
       }
       d.body.scale.setScalar(Math.max(sc, 0.0001));
-      const dim = (focus && p !== focus) || (grabbing && p !== grabbing);
+      const dim = d.data.sealing || (focus && p !== focus) || (grabbing && p !== grabbing);
       d.box.material.opacity += ((d.fallAt != null ? Math.max(0, 1 - (t - d.fallAt) / 1.6) : dim ? 0.3 : 1) - d.box.material.opacity) * (1 - Math.exp(-dt * 7));
     }
     life(t);
@@ -722,6 +722,8 @@ export function mountTree(canvas, S, onPick) {
       return { x: r.left + ((wp.x + 1) / 2) * r.width, y: r.top + ((1 - wp.y) / 2) * r.height };
     },
     pick: (i) => onPick(packets[i].userData.data, i, packets[i].userData.look),
+    // New numbers for the packet already hanging there, without dropping it in again.
+    update: (i, data) => (packets[i].userData.data = data),
     ping: (i) => (packets[i].userData.pingAt = clock.elapsedTime),
     fall: (i) => (packets[i].userData.fallAt = clock.elapsedTime),
     // A fresh packet drops into an emptied slot.

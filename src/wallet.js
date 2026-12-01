@@ -54,6 +54,8 @@ export async function sendNative(a, messages, { gas = 400_000, signMode = 'hybri
   return out.transactionHash;
 }
 
+export const isKeyed = async (a) => (await fetchPqcStatus({ rest: REST, address: a.cosmos })).registered;
+
 /** Every account registers its ML-DSA key once, with a classical tx, before any hybrid one. */
 export async function ensureKey(a) {
   if ((await fetchPqcStatus({ rest: REST, address: a.cosmos })).registered) return null;
@@ -63,7 +65,7 @@ export async function ensureKey(a) {
 }
 
 export const sendQor = (from, to, qor) =>
-  sendNative(from, [msg.bank.send({ fromAddress: from.cosmos, toAddress: to, amount: [{ denom: 'uqor', amount: String(Math.round(qor * 1e6)) }] })], { gas: 200_000 });
+  sendNative(from, [msg.bank.send({ fromAddress: from.cosmos, toAddress: to, amount: [{ denom: 'uqor', amount: String(Math.round(qor * 1e6)) }] })], { gas: 400_000 });
 
 /** Accepts a 0x or qor1 address and gives the native one. */
 export const nativeAddress = (s) => (isAddress(s) ? hexToBech32(s, 'qor') : /^qor1[02-9ac-hj-np-z]{38}$/.test(s) ? s : null);

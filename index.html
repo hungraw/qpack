@@ -100,7 +100,7 @@ nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-
 .board li,.purse li{display:grid;grid-template-columns:30px 1fr auto;gap:8px;padding:9px 0;border-top:1px solid color-mix(in oklab,var(--ink),transparent 90%);font-size:14px;font-variant-numeric:tabular-nums}
 .board li i{font-style:normal;color:var(--faint)}
 .board li.me{margin-top:6px;border-top:1px dashed color-mix(in oklab,var(--ink),transparent 70%);color:var(--credit);font-weight:500}.board li.me i{color:var(--credit)}
-.board li.you{color:var(--credit)}
+.board li.you{color:var(--credit)}.board li.empty{display:block;color:var(--faint)}
 .purse li.empty{display:block;color:var(--faint)}
 .purse li{grid-template-columns:1fr auto}.purse li.you{color:var(--credit)}.purse li em{align-self:start;font-style:normal;font-size:12px;padding:2px 7px;border-radius:6px;background:var(--credit-tint)}.purse li small{display:block;font-size:12px;color:var(--faint)}
 #sent em{background:color-mix(in oklab,var(--ink),transparent 92%);color:var(--soft)}
@@ -282,14 +282,13 @@ body{background:linear-gradient(#aeb9c0,#d4d8d6 55%,#dcdcd6)}
 <h1 class="tag"><span class="sr">Red packets with random shares on QoreChain.</span><svg viewBox="0 0 1000 250" aria-hidden="true"><path id="arc1" d="M 70 215 Q 500 -15 930 215" fill="none"/><path id="arc2" d="M 300 214 Q 500 128 700 214" fill="none"/><text class="l1"><textPath href="#arc1" startOffset="50%" text-anchor="middle">Red packets with <tspan class="it">random</tspan> shares</textPath></text><text class="l2"><textPath href="#arc2" startOffset="50%" text-anchor="middle">on <tspan class="qc">QoreChain</tspan>.</textPath></text></svg></h1>
 <p class="powered">Powered by <b>QoreChain</b></p>
 <p class="feed" id="feed" aria-live="polite"></p>
-<div class="stats"><div><b id="statPackets"></b><span>packets on the tree</span></div><div><b id="statQor"></b><span>QOR inside</span></div><div><b id="statOpened"></b><span>packets opened</span></div><p class="sample">Sample data</p></div>
+<div class="stats"><div><b id="statPackets"></b><span>packets on the tree</span></div><div><b id="statQor"></b><span>QOR inside</span></div><div><b id="statOpened"></b><span>packets opened</span></div></div>
 <button class="board-toggle" id="boardToggle" aria-expanded="false" aria-controls="board"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="8" width="4" height="7" rx="1"/><rect x="6" y="3" width="4" height="12" rx="1"/><rect x="11" y="6" width="4" height="9" rx="1"/></svg>Leaderboard</button>
 <aside class="board" id="board" inert aria-label="Leaderboard">
   <header><h2>Leaderboard</h2><button class="icon-btn" id="boardClose" aria-label="Close leaderboard"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
   <div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-tab="0">Luckiest</button><button role="tab" aria-selected="false" data-tab="1">Senders</button><button role="tab" aria-selected="false" data-tab="2">Grabbers</button></div>
   <p class="note-line" id="tabNote"></p>
   <ol id="ranks" role="tabpanel"></ol>
-  <p class="sample">Sample data</p>
 </aside>
 <aside class="purse" id="purse" inert aria-label="Wallet">
   <header><h2>Wallet</h2><button class="icon-btn" id="purseClose" aria-label="Close wallet"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
@@ -313,7 +312,7 @@ body{background:linear-gradient(#aeb9c0,#d4d8d6 55%,#dcdcd6)}
   <label class="lbl" for="mkNote">Note</label>
   <div class="ask"><input id="mkNote" maxlength="48" placeholder="Say something to whoever finds it" autocomplete="off"><button type="button" id="noteNext" aria-label="Another note"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="3"/><circle cx="6.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="6.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="9" cy="9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
   <span class="lbl">Ends in</span>
-  <div class="seg" id="mkEnds"><button type="button" aria-pressed="false">15 min</button><button type="button" aria-pressed="false">1 h</button><button type="button" aria-pressed="false">6 h</button><button type="button" aria-pressed="true">24 h</button></div>
+  <div class="seg" id="mkEnds"><button type="button" aria-pressed="false">15 min</button><button type="button" aria-pressed="false">1 h</button><button type="button" aria-pressed="true">6 h</button></div>
   <span class="lbl">Lock</span>
   <div class="seg" id="mkLock"><button type="button" aria-pressed="true">None</button><button type="button" aria-pressed="false">Riddle</button><button type="button" aria-pressed="false">Maths</button><button type="button" aria-pressed="false">Emoji</button></div>
   <div id="mkQ" hidden>

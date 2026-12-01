@@ -1,79 +1,47 @@
 import * as THREE from 'three';
 import { mountTree } from './tree.js';
-import { myWallet, balanceOf, sendQor, ensureKey, nativeAddress, feeOf, CHAIN_ID } from './wallet.js';
+import { myWallet, balanceOf, sendQor, ensureKey, isKeyed, nativeAddress, feeOf, sleep, CHAIN_ID } from './wallet.js';
 import { MsgSend } from 'cosmjs-types/cosmos/bank/v1beta1/tx';
+import { newPacket, seal, unsealed, STEPS } from './drop.js';
+import { pot, sync, grab, paidTo, answerKey, leaders, endsIn, short, BOT } from './pot.js';
 
 const mat = (c, em) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, emissive: em ?? '#000000' });
 const STYLE = { material: mat, fog: '#cdd3d4', shadow: 'rgba(40,50,55,0.4)',
   bark: '#2f2622', petals: ['#f3a6b8', '#f8c9d3', '#ec8aa2', '#fde8ec'], red: '#c4122f', aura: 'rgba(255,214,150,0.6)', gold: '#e9c46a', string: '#5a2b2b',
   field: '#7d8c69', grass: ['#5f7a4a', '#76904f', '#4f6a40', '#8aa260'],
   sky: '#e6ecef', ground: '#6b5d55', hemi: 1.8, sun: 1.3 };
-const PACKETS = [
-  { from: '0x6B77…0519', note: 'For whoever finds this first.', left: 1.842, grabs: 6, ends: '41 min' },
-  { from: '0x91aC…7f20', note: 'Lunch money, take a bit.', left: 0.512, grabs: 3, ends: '8 min' },
-  { from: 'Qpack bot', note: 'There is always one open.', left: 2.0, grabs: 0, ends: '58 min' },
-  { from: '0x3E0d…b114', note: 'Answer and grab.', left: 3.25, grabs: 11, ends: '5 h', lock: 'What has keys but opens no locks?', answer: 'piano' },
-  { from: '0xA7f2…09c1', note: 'Good luck on the exam.', left: 0.96, grabs: 2, ends: '52 min', sponsored: true },
-  { from: '0x2b4E…e8d3', note: 'Small one.', left: 0.081, grabs: 14, ends: '3 min' },
-  { from: '0x5c19…44aa', note: 'From the Hanoi team.', left: 6.4, grabs: 21, ends: '6 h' },
-  { from: '0xD03b…1e7f', note: 'Split it fairly. Or not.', left: 1.205, grabs: 4, ends: '1 h' },
-  { from: '0x77e1…c2b0', note: 'Happy Monday.', left: 0.37, grabs: 1, ends: '22 min' },
-  { from: '0x1f0a…9b3c', note: 'Coffee is on me.', left: 0.25, grabs: 2, ends: '9 min' },
-  { from: '0xC4d2…5e11', note: 'Solve it.', left: 1.5, grabs: 5, ends: '1 h', lock: 'What is 7 times 8, minus 6?', answer: '50' },
-  { from: '0x8a3F…00d7', note: 'For the night shift.', left: 0.74, grabs: 3, ends: '33 min' },
-  { from: '0xE91c…6a42', note: 'One for the road.', left: 2.6, grabs: 9, ends: '6 h' },
-  { from: '0x46b0…ddc1', note: 'Thanks for testing.', left: 0.12, grabs: 6, ends: '4 min' },
-  { from: '0x9d27…a810', note: 'Rent day.', left: 3.9, grabs: 12, ends: '5 h' },
-  { from: '0x0b6e…71f4', note: 'Guess the word.', left: 0.66, grabs: 2, ends: '40 min', lock: '🌞 + 🌻', answer: 'sunflower', lockName: 'Emoji lock' },
-  { from: '0x52aa…3c09', note: 'For the group chat.', left: 1.08, grabs: 7, ends: '1 h' },
-  { from: '0xF7c8…e2d5', note: 'Tiny but real.', left: 0.04, grabs: 9, ends: '2 min' },
-];
-// Packets in their last five minutes shake on the tree.
-for (const p of PACKETS) p.urgent = /^\d+ min$/.test(p.ends) && parseInt(p.ends) <= 5;
-// Spare branches stay empty until someone hangs a new packet.
-for (let i = 0; i < 6; i++) PACKETS.push({ gone: true, from: '', note: '', left: 0, grabs: 0, ends: '' });
+// The tree has 24 branches for packets: open ones fill them as they are found, and fall off when they end.
+const empty = () => ({ gone: true, from: '', note: '', left: 0, grabs: 0, ends: '' });
+const PACKETS = Array.from({ length: 24 }, empty);
 const $ = (id) => document.getElementById(id);
-// Every grab opens a packet; the sample starts from a running total.
-let openedCount = 1284;
-// Packets you dropped, with what is left in each.
-const MYPACKS = [];
+let balance = 0, me = null, busy = false, hold = false, seen = false;
 let plainList = null;
+const who = (a) => (a === BOT ? 'Qpack bot' : me && a === me.evm ? 'You' : short(a));
 const stats = () => {
   plainList?.();
-  $('sentBox').hidden = !MYPACKS.length;
-  $('sent').innerHTML = MYPACKS.map((p) => `<li><span>${p.left.toFixed(3)} of ${p.total.toFixed(3)} QOR left<small>${p.grabs} grab${p.grabs === 1 ? '' : 's'}${p.gone ? '' : `, ends in ${p.ends}`}</small></span><span>${p.gone ? '<em>Emptied</em>' : ''}</span></li>`).join('');
-  $('statOpened').textContent = openedCount.toLocaleString('en-GB');
-  const live = PACKETS.filter((p) => !p.gone);
+  const all = [...pot.packets.values()], live = all.filter((p) => !p.closed);
+  const mine = all.filter((p) => me && p.sender === me.evm).reverse();
+  $('sentBox').hidden = !mine.length;
+  $('sent').innerHTML = mine.slice(0, 6).map((p) => `<li><span>${p.closed ? `${p.given.toFixed(3)} QOR given` : `${p.left.toFixed(3)} of ${(p.left + p.given).toFixed(3)} QOR left`}<small>${p.grabs} grab${p.grabs === 1 ? '' : 's'}${p.closed ? '' : `, ends in ${p.ends}`}</small></span><span>${p.closed ? '<em>Ended</em>' : ''}</span></li>`).join('');
+  const got = me ? pot.paid.filter((x) => x.grabber === me.evm).reverse() : [];
+  if (got.length) $('mine').innerHTML = got.slice(0, 6).map((x) => `<li class="you"><span>${x.amount.toFixed(3)} QOR<small>from ${pot.packets.get(x.packet)?.from ?? 'a packet'}</small></span><span></span></li>`).join('');
+  $('statOpened').textContent = pot.paid.length.toLocaleString('en-GB');
   $('statPackets').textContent = live.length;
   $('statQor').textContent = live.reduce((a, p) => a + p.left, 0).toFixed(1);
 };
-stats();
-// A share under 0.05 QOR left over is paid out with it, so the packet empties.
-const shareOf = (p) => { const s = p.left * (0.05 + Math.random() * 0.25); return p.left - s < 0.05 ? p.left : s; };
 const feedLine = (html) => ($('feed').innerHTML = `<span>${html}</span>`);
-const MINE = [];
-let SENT = 0;
 // The headline shows once, from 0.5 s to about 20 s, or until a packet is opened.
 setTimeout(() => document.body.classList.add('quiet'), 20000);
-const LUCKY = [['0x2b4E…e8d3', 1.204], ['0x9d27…a810', 0.988], ['0x46b0…ddc1', 0.731], ['0x77e1…c2b0', 0.52], ['0xC4d2…5e11', 0.414]];
-const SENDERS = [['0x5c19…44aa', 12.4], ['0x9d27…a810', 8.9], ['Qpack bot', 6.0], ['0xE91c…6a42', 4.6], ['0x3E0d…b114', 3.25]];
-const GRABBERS = [['0x9d27…a810', 41], ['0x2b4E…e8d3', 37], ['0x46b0…ddc1', 29], ['0x8a3F…00d7', 22], ['0x77e1…c2b0', 18]];
-const TABS = [[LUCKY, 'Biggest single grab', (q) => `${q.toFixed(3)} QOR`], [SENDERS, 'Most QOR put in packets', (q) => `${q.toFixed(3)} QOR`], [GRABBERS, 'Most grabs', (q) => `${q} grab${q === 1 ? '' : 's'}`]];
+const TABS = [['Biggest single grab', (q) => `${q.toFixed(3)} QOR`], ['Most QOR given out', (q) => `${q.toFixed(3)} QOR`], ['Most grabs', (q) => `${q} grab${q === 1 ? '' : 's'}`]];
 let tab = 0;
-// Your own standing closes every list; below the top five the rank is estimated from the sample.
-const yours = (k) => [MINE.reduce((a, g) => Math.max(a, g[1]), 0), SENT, MINE.length][k];
-const rankOf = (list, v) => {
-  if (!(v > 0)) return '–';
-  const above = list.filter(([, q]) => q > v).length;
-  return above < list.length ? above + 1 : list.length + 1 + Math.round(((list.at(-1)[1] - v) / list.at(-1)[1]) * 60);
-};
+// The top five, then your own place if you are not among them.
 const showTab = (k = tab) => {
   tab = k;
   document.querySelectorAll('.tabs button').forEach((b, i) => b.setAttribute('aria-selected', i === k));
-  $('tabNote').textContent = TABS[k][1];
-  const [list, , fmt] = TABS[k], v = yours(k);
-  $('ranks').innerHTML = list.map(([who, q], i) => `<li><i>${i + 1}</i><span>${who}</span><span>${fmt(q)}</span></li>`).join('')
-    + `<li class="me"><i>${rankOf(list, v)}</i><span>You</span><span>${fmt(v)}</span></li>`;
+  $('tabNote').textContent = TABS[k][0];
+  const list = leaders()[k], fmt = TABS[k][1], at = me ? list.findIndex(([a]) => a === me.evm) : -1;
+  $('ranks').innerHTML = (list.length ? list.slice(0, 5).map(([a, q], i) => `<li${i === at ? ' class="you"' : ''}><i>${i + 1}</i><span>${who(a)}</span><span>${fmt(q)}</span></li>`).join('') : '<li class="empty">Nobody yet.</li>')
+    + (at < 0 || at >= 5 ? `<li class="me"><i>${at < 0 ? '–' : at + 1}</i><span>You</span><span>${fmt(at < 0 ? 0 : list[at][1])}</span></li>` : '');
 };
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => showTab(+b.dataset.tab)));
 showTab(0);
@@ -108,7 +76,7 @@ const wdDisarm = () => { wdArmed = false; $('wd').querySelector('.go').textConte
 $('wdTo').oninput = $('wdAmt').oninput = wdDisarm;
 // A send pays its own fee, plus a one-off fee the first time to register the wallet's post-quantum key.
 let keyed = false;
-const spendable = () => Math.max(0, Math.floor((balance - feeOf(200_000) - (keyed ? 0 : feeOf(400_000))) * 1000) / 1000);
+const spendable = () => Math.max(0, Math.floor((balance - feeOf(400_000) - (keyed ? 0 : feeOf(400_000))) * 1000) / 1000);
 $('wdMax').onclick = () => (($('wdAmt').value = spendable().toFixed(3)), wdDisarm());
 $('wd').onsubmit = async (e) => {
   e.preventDefault();
@@ -238,7 +206,6 @@ $('sound').onclick = () => setSound(!soundOn());
 // Browsers only allow sound after a tap, so a saved "on" waits for the first one.
 try { if (localStorage.getItem('qp-sound') === '1') $('sound').setAttribute('aria-pressed', 'true'), addEventListener('pointerdown', () => setSound(true), { once: true }); } catch {}
 // The wallet lives in this browser. Its balance is read every few seconds; anything new lands with a chip.
-let balance = 0, me = null, busy = false, hold = false, seen = false;
 const showBal = () => ($('bal').textContent = $('bal2').textContent = balance.toFixed(3));
 async function poll() {
   if (!me || hold) return;
@@ -252,6 +219,7 @@ myWallet().then((a) => {
   me = a;
   $('addr').textContent = a.cosmos;
   $('pk').textContent = a.mnemonic;
+  isKeyed(a).then((k) => (keyed = k), () => {});
   poll();
   setInterval(poll, 4000);
 });
@@ -325,7 +293,7 @@ function pickCard(p, i, look) {
   $('riddle').textContent = p.lock ?? '';
   sheet.hidden = false;
   document.body.classList.add('picked', 'quiet');
-  history.replaceState(null, '', `#p=${i}`);
+  history.replaceState(null, '', `#p=${p.addr}`);
 }
 // Without WebGL the packets show as a plain list; grabbing and dropping work the same.
 function plainView() {
@@ -350,70 +318,74 @@ document.addEventListener('pointerup', (e) => {
 }, true);
 $('answer').oninput = () => { $('grab').disabled = !$('answer').value.trim() || !!current.yours || current.from === 'You'; $('ansMsg').textContent = ''; };
 $('answer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('grab').disabled) $('grab').click(); });
-const norm = (x) => String(x ?? '').toLowerCase().replace(/\s+/g, '');
-$('grab').onclick = () => {
-  if (current.lock && norm($('answer').value) !== norm(current.answer)) {
-    const box = $('lock');
-    box.classList.remove('wrong'); box.offsetWidth; box.classList.add('wrong');
-    $('ansMsg').textContent = 'Not quite. Try again.';
-    return;
-  }
+const shake = () => {
+  const box = $('lock');
+  box.classList.remove('wrong'); box.offsetWidth; box.classList.add('wrong');
+  $('ansMsg').textContent = 'Not quite. Try again.';
+};
+const reflow = (el) => { el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; };
+// Grab: the relay sends it, Qtum'd draws the share, and the Pot pays it straight from the packet's own wallet.
+$('grab').onclick = async () => {
+  const packet = current, i = currentIndex, answer = $('answer').value, before = packet.left;
+  if (!me) return;
+  if (packet.lock && answerKey(packet.addr, answer).address !== packet.lockAddr) return shake();
   sheet.hidden = true;
   document.body.classList.remove('picked');
   draw.hidden = false;
   document.body.classList.add('drawing');
-  view.grab(currentIndex);
-  $('big').classList.remove('won');
-  $('again').hidden = true;
-  const packet = current, i = currentIndex, before = packet.left, share = shareOf(packet), emptied = share === before;
-  const fails = location.search.includes('fail');
+  view.grab(i);
+  hold = true;
   packet.yours = true;
-  $('big').classList.remove('missed');
+  $('big').classList.remove('won', 'missed');
+  $('again').hidden = true;
   $('s3').textContent = 'Paid';
   $('s3').classList.remove('bad');
-  let n = 8;
   setBoard(false); setPurse(false);
   step(0);
-  $('big').textContent = n;
   $('sub').innerHTML = `${QTUMD} is drawing your share`;
-  const tick = setInterval(() => {
-    n -= 1;
-    if (n === 7) step(1);
-    if (n > 0) return ($('big').textContent = n);
-    clearInterval(tick);
-    step(2);
-    // A draw can lose the race: someone took the last of it first. Nothing is spent.
-    if (fails) {
-      view.reset();
-      $('big').textContent = 'Missed';
-      $('big').classList.add('missed');
-      $('big').style.animation = 'none'; $('big').offsetWidth; $('big').style.animation = '';
-      $('sub').textContent = 'Someone took the last of it first. Nothing was spent.';
-      $('s3').textContent = 'Not paid';
-      $('s3').classList.remove('on');
-      $('s3').classList.add('bad');
-      packet.yours = false;
-      $('again').hidden = false;
-      return;
-    }
-    $('big').textContent = '';
-    view.reveal();
-    play('pop', 0.45);
-    // The burst plays first, then the share lands.
-    setTimeout(() => {
-      $('big').innerHTML = `${share.toFixed(3)}<small>QOR</small>`;
-      $('big').classList.add('won');
-      $('big').style.animation = 'none'; $('big').offsetWidth; $('big').style.animation = '';
-      $('sub').textContent = emptied ? 'The last of it. This packet is now empty.' : `${((share / before) * 100).toFixed(1)}% of what was left`;
-      packet.left -= share; packet.grabs += 1; openedCount += 1;
-      MINE.unshift([packet.from, share, share / before]);
-      $('mine').innerHTML = MINE.slice(0, 6).map(([from, q, k]) => `<li class="you"><span>${q.toFixed(3)} QOR<small>${(k * 100).toFixed(1)}% of ${from}'s packet</small></span><span>${k === 1 ? '<em>Emptied</em>' : ''}</span></li>`).join('');
-      feedLine(`<b class="you">You</b> grabbed ${share.toFixed(3)} QOR from ${packet.from}`);
-      if (emptied) gone(i, packet);
-      stats();
-      setTimeout(() => credit(share), 700);
-    }, 600);
-  }, 1000);
+  // The count is for show; the real answer comes when the Pot pays, usually about 6 s after the grab lands.
+  let n = 8;
+  $('big').textContent = n;
+  const tick = setInterval(() => (n > 1 ? ($('big').textContent = --n) : null), 1000);
+  let res;
+  try {
+    const block = await grab(packet, me.evm, answer);
+    step(1);
+    res = await paidTo(packet.addr, me.evm, block);
+    await sleep(Math.max(0, n - 1) * 1000);
+  } catch (err) {
+    res = { error: err.message };
+  }
+  clearInterval(tick);
+  step(2);
+  if (!res.ok || !(res.amount > 0)) {
+    view.reset();
+    $('big').textContent = 'Missed';
+    $('big').classList.add('missed');
+    reflow($('big'));
+    $('sub').textContent = res.error ? `Not sent: ${res.error}` : 'Someone took the last of it first. Nothing was spent.';
+    $('s3').textContent = 'Not paid';
+    $('s3').classList.remove('on');
+    $('s3').classList.add('bad');
+    if (res.error) packet.yours = false;
+    $('again').hidden = false;
+    hold = false;
+    return;
+  }
+  const emptied = res.amount >= before - 0.002;
+  $('big').textContent = '';
+  view.reveal();
+  play('pop', 0.45);
+  // The burst plays first, then the share lands.
+  setTimeout(() => {
+    $('big').innerHTML = `${res.amount.toFixed(3)}<small>QOR</small>`;
+    $('big').classList.add('won');
+    reflow($('big'));
+    $('sub').textContent = emptied ? 'The last of it. This packet is now empty.' : `${((res.amount / before) * 100).toFixed(1)}% of what was left`;
+    feedLine(`<b class="you">You</b> grabbed ${res.amount.toFixed(3)} QOR from ${packet.from}`);
+    if (emptied) packet.closed = true, slotOf.delete(packet.addr), (PACKETS[i] = empty());
+    setTimeout(() => (credit(res.amount), setTimeout(() => (hold = false), 1500)), 700);
+  }, 600);
 };
 $('again').onclick = () => { draw.hidden = true; document.body.classList.remove('drawing'); view.reset(PACKETS[currentIndex].gone); current = currentIndex = null; };
 // Share: the open packet's link sits in the address bar and copies with one tap.
@@ -422,24 +394,8 @@ $('share').onclick = () => {
   sheet.querySelector('.copied')?.remove();
   sheet.querySelector('.env').append(Object.assign(document.createElement('span'), { className: 'copied', textContent: 'Link copied' }));
 };
-const opened = /^#p=(\d+)$/.exec(location.hash);
-if (opened && PACKETS[+opened[1]] && !PACKETS[+opened[1]].gone) setTimeout(() => view.pick(+opened[1]), 3200);
-else if (opened) {
-  history.replaceState(null, '', location.pathname + location.search);
-  setTimeout(() => toast('<span><b class="ink">This packet is gone</b>It was emptied or ran out of time. Try another on the tree.</span>'), 2600);
-}
-// An emptied packet leaves the tree; the bot hangs a new one in its place later.
-const BOT_NOTES = ['There is always one open.', 'Fresh one, help yourself.', 'Another for the tree.'];
-function gone(i, p) {
-  p.gone = true;
-  setTimeout(() => {
-    if (PACKETS[i] !== p) return;
-    PACKETS[i] = { from: 'Qpack bot', note: BOT_NOTES[(Math.random() * 3) | 0], left: 2.0, grabs: 0, ends: '1 h' };
-    view.respawn(i, PACKETS[i]);
-    feedLine(`<b>Qpack bot</b> hung a new packet with 2.000 QOR`);
-    stats();
-  }, 24000);
-}
+// A shared link names the packet's address; it opens once the tree has its packets.
+const wanted = /^#p=(0x[0-9a-fA-F]{40})$/.exec(location.hash)?.[1];
 // Lock library: ready questions per kind, three at a time; the sender can also write their own.
 const LIB = {
   Riddle: [['What has keys but opens no locks?', 'piano'], ['What has hands but cannot clap?', 'clock'], ['What gets wetter the more it dries?', 'towel'], ['What has a neck but no head?', 'bottle'], ['What can you catch but not throw?', 'cold'], ['What has many teeth but cannot bite?', 'comb'], ['What goes up but never comes down?', 'age'], ['What has one eye but cannot see?', 'needle'], ['What runs but never walks?', 'river'], ['What has words but never speaks?', 'book'], ['What is full of holes but still holds water?', 'sponge'], ['What belongs to you but others use it more?', 'name']],
@@ -515,9 +471,7 @@ function dropped(slot, amt) {
     fly.onfinish = () => {
       env.remove();
       view.respawn(slot, PACKETS[slot]);
-      setTimeout(() => view.ping(slot), 900);
       play('land', 0.4);
-      toast(`<span><b>Packet dropped</b>${amt.toFixed(3)} QOR is on the tree</span>`, slot);
       setTimeout(() => currentIndex == null && view.setFocus(null), 3200);
     };
   }, 900);
@@ -532,7 +486,7 @@ function toast(html, slot) {
   setTimeout(() => t.remove(), 6600);
 }
 const balLine = () => {
-  const amt = parseFloat($('mkAmt').value) || 0, short = amt - balance;
+  const amt = parseFloat($('mkAmt').value) || 0, short = amt - spendable();
   $('mkBal').textContent = short > 1e-9 ? '' : `Balance ${balance.toFixed(3)} QOR`;
   $('mkNeed').hidden = !(short > 1e-9);
   $('mkNeed').innerHTML = `<span>Deposit ${+short.toFixed(3)} QOR or more to send</span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h8M7.5 3.5L11 7l-3.5 3.5"/></svg>`;
@@ -566,25 +520,25 @@ for (const seg of ['mkEnds', 'mkLock']) [...$(seg).children].forEach((b) => (b.o
   [...$(seg).children].forEach((o) => o.setAttribute('aria-pressed', o === b));
   if (seg === 'mkLock') showLib(b.textContent);
 }));
+const SECONDS = { '15 min': 900, '1 h': 3600, '6 h': 21600 };
 make.onsubmit = (e) => {
   e.preventDefault();
-  const amt = parseFloat($('mkAmt').value), lock = pressed('mkLock'), ask = $('mkAsk').value.trim(), msg = $('mkMsg');
-  const slot = PACKETS.findIndex((p) => p.gone);
+  const amt = parseFloat($('mkAmt').value), lock = pressed('mkLock'), msg = $('mkMsg');
+  const ask = $('mkAsk').value.trim(), ans = $('mkAns').value.trim();
+  const slot = PACKETS.findIndex((p) => p.gone && !p.sealing);
+  if (!me) return;
   if (!(amt >= 0.01)) return (msg.textContent = 'Put in at least 0.01 QOR.');
-  if (amt > balance + 1e-9) return openDeposit();
-  if (lock !== 'None' && (!ask || !$('mkAns').value.trim())) return (msg.textContent = 'Add a question and its answer.');
+  if (amt > spendable() + 1e-9) return openDeposit();
+  if (lock !== 'None' && (!ask || !ans)) return (msg.textContent = 'Add a question and its answer.');
   if (slot < 0) return (msg.textContent = 'Every branch is taken right now. Try again in a minute.');
-  PACKETS[slot] = { from: 'You', note: $('mkNote').value.trim() || 'Good luck.', left: amt, grabs: 0, ends: pressed('mkEnds'), lock: lock === 'None' ? undefined : ask, answer: $('mkAns').value.trim(), lockName: `${lock} lock`, total: amt };
-  MYPACKS.unshift(PACKETS[slot]);
+  const note = $('mkNote').value.trim() || 'Good luck.';
+  const rec = newPacket({ gift: amt, seconds: SECONDS[pressed('mkEnds')], note, kind: lock === 'None' ? null : lock, question: lock === 'None' ? null : ask, answer: lock === 'None' ? null : ans, sender: me.evm });
+  PACKETS[slot] = { sealing: true, from: 'You', note, left: amt, grabs: 0, ends: '' };
   dropped(slot, amt);
-  balance -= amt;
-  SENT += amt;
-  $('bal').textContent = $('bal2').textContent = balance.toFixed(3);
+  sealing(rec, slot);
   const w = $('wallet');
   w.querySelector('.plus')?.remove();
   w.append(Object.assign(document.createElement('span'), { className: 'plus minus', textContent: `-${amt.toFixed(3)}` }));
-  feedLine(`<b class="you">You</b> hung a packet with ${amt.toFixed(3)} QOR`);
-  stats();
   setMake(false);
   make.reset();
   $('mkAmt').value = '1.000';
@@ -592,29 +546,89 @@ make.onsubmit = (e) => {
   $('picker').hidden = true;
   libKind = null;
   setOwn(false);
-  [...$('mkEnds').children].forEach((b, i) => b.setAttribute('aria-pressed', i === 3));
+  [...$('mkEnds').children].forEach((b, i) => b.setAttribute('aria-pressed', i === 2));
   [...$('mkLock').children].forEach((b, i) => b.setAttribute('aria-pressed', i === 0));
 };
-// Sample activity: someone grabs every few seconds.
-const WHO = ['0x2b4E…e8d3', '0x9d27…a810', '0x46b0…ddc1', '0x77e1…c2b0', '0xC4d2…5e11', '0x8a3F…00d7', '0x1f0a…9b3c', '0x52aa…3c09'];
-feedLine(`<b>${WHO[0]}</b> grabbed 0.120 QOR from 0x91aC…7f20`);
-(function tick() {
-  setTimeout(tick, 6000 + Math.random() * 6000);
-  if (document.body.classList.contains('drawing')) return;
-  const open = PACKETS.map((p, i) => i).filter((i) => !PACKETS[i].gone && !PACKETS[i].lock && i !== currentIndex);
-  const i = open[(Math.random() * open.length) | 0], p = PACKETS[i], share = shareOf(p), who = WHO.filter((w) => w !== p.from)[(Math.random() * 7) | 0];
-  const emptied = share === p.left;
-  p.left -= share; p.grabs += 1; openedCount += 1;
-  if (emptied) {
-    feedLine(`<b>${who}</b> took the last ${share.toFixed(3)} QOR <em>and emptied</em> ${p.from}'s packet`);
-    view.fall(i);
-    gone(i, p);
-  } else {
-    feedLine(`<b>${who}</b> grabbed ${share.toFixed(3)} QOR from ${p.from}`);
-    view.ping(i);
+// Sealing runs in the background; the packet hangs dim with a step count until it is open for grabs.
+const sealNote = (k) => {
+  let t = document.querySelector('.toast.seal');
+  if (!t) document.querySelector('.toast')?.remove(), (t = Object.assign(document.createElement('div'), { className: 'toast seal', role: 'status' })), document.body.append(t);
+  t.innerHTML = `<span><b class="ink">Sealing your packet</b>Step ${k} of ${STEPS}. Keep this tab open.</span>`;
+};
+async function sealing(rec, slot) {
+  sealNote(1);
+  try {
+    const addr = await seal(rec, me, sealNote);
+    slotOf.set(addr, slot);
+    await refresh();
+    view.ping(slot);
+    play('land', 0.4);
+    toast(`<span><b>Packet dropped</b>${rec.gift.toFixed(3)} QOR is on the tree</span>`, addr);
+    feedLine(`<b class="you">You</b> hung a packet with ${rec.gift.toFixed(3)} QOR`);
+  } catch (err) {
+    PACKETS[slot] = empty();
+    view.fall(slot);
+    toast(`<span><b class="ink">Not sealed yet</b>${err.message.split(' (')[0]}. It carries on when you reload.</span>`);
   }
+}
+// The tree follows the chain: open packets drop onto free branches, ended ones fall off, and payouts show in the feed.
+const slotOf = new Map();
+const paidLine = (x) => `<b>${who(x.grabber)}</b> grabbed ${x.amount.toFixed(3)} QOR from ${pot.packets.get(x.packet)?.from ?? 'a packet'}`;
+let first = true;
+async function refresh() {
+  const paid = await sync(me.evm).catch(() => null);
+  if (!paid) return;
+  // On the first load, wait until the tree has grown before hanging anything.
+  if (first) await sleep(Math.max(0, 2400 - performance.now()));
+  for (const [addr, i] of slotOf) {
+    const p = pot.packets.get(addr);
+    if (p && PACKETS[i] !== p && !p.closed) (PACKETS[i] = p), view.update(i, p);
+    if (!p?.closed || i === currentIndex) continue;
+    slotOf.delete(addr);
+    PACKETS[i] = empty();
+    view.fall(i);
+  }
+  const open = [...pot.packets.values()].filter((p) => !p.closed && !slotOf.has(p.addr)).sort((a, b) => b.left - a.left);
+  for (const p of open) {
+    const i = PACKETS.findIndex((x) => x.gone && !x.sealing);
+    if (i < 0) break;
+    PACKETS[i] = p;
+    slotOf.set(p.addr, i);
+    view.respawn(i, p);
+  }
+  const news = first ? pot.paid.slice(-1) : paid.filter((x) => x.grabber !== me.evm);
+  for (const x of news) {
+    feedLine(paidLine(x));
+    if (!first && slotOf.has(x.packet)) view.ping(slotOf.get(x.packet));
+  }
+  if (first && wanted) {
+    if (slotOf.has(wanted)) setTimeout(() => view.pick(slotOf.get(wanted)), 800);
+    else history.replaceState(null, '', location.pathname + location.search), toast('<span><b class="ink">This packet is gone</b>It was emptied or ran out of time. Try another on the tree.</span>');
+  }
+  // Packets left half-sealed by a closed tab carry on.
+  if (first) for (const rec of unsealed()) {
+    const i = PACKETS.findIndex((x) => x.gone && !x.sealing);
+    if (i < 0) break;
+    PACKETS[i] = { sealing: true, from: 'You', note: rec.note, left: rec.gift, grabs: 0, ends: '' };
+    view.respawn(i, PACKETS[i]);
+    sealing(rec, i);
+  }
+  first = false;
   stats();
+  if (!board.inert) showTab();
+}
+(async function loop() {
+  if (me) await refresh();
+  setTimeout(loop, 4000);
 })();
+// The open card keeps its numbers live.
+setInterval(() => {
+  if (!current || sheet.hidden) return;
+  $('left').textContent = `${current.left.toFixed(3)} QOR`;
+  $('grabs').textContent = current.grabs;
+  $('ends').textContent = current.deadline ? endsIn(current.deadline) : current.ends;
+  $('ends').classList.toggle('soon', !!current.urgent);
+}, 1000);
 // Escape closes whatever is open.
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

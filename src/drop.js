@@ -1,0 +1,94 @@
+// Sealing a packet: a fresh wallet is funded, gets its post-quantum key, delegates to the Packet code (EIP-7702),
+// opens its own EVM window until the deadline, and registers with the Pot. Then its key is thrown away.
+// Each step checks the chain first, so a sealing cut short (a closed tab) picks up where it stopped.
+import {
+  authorizeEvmDelegationMsg, deriveUnifiedAccount, fetchEvmDelegationConsent, fetchEvmWindow, generateMnemonic, openEvmWindowMsg,
+} from '@qorechain/sdk';
+import { encodeAbiParameters, keccak256, parseAbi, parseSignature, toBytes } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import dep from '../contracts/deployments/testnet.json';
+import { pub, REST, sendNative, sendQor, ensureKey, balanceOf, sleep } from './wallet.js';
+import { POT, relay, answerKey } from './pot.js';
+
+const POT_ABI = parseAbi(['function packets(address) view returns (uint64 deadline, address lock)', 'function voucher(address) view returns (uint256)']);
+const NO_LOCK = '0x0000000000000000000000000000000000000000';
+// The Pot refuses a deadline more than 6 h 5 min away; the window must also outlast it by the sweep delay.
+const MAX_BLOCKS = 17_280;
+export const STEPS = 6;
+
+const load = () => { try { return JSON.parse(localStorage.getItem('qp-seal') ?? '[]'); } catch { return []; } };
+const save = (list) => { try { localStorage.setItem('qp-seal', JSON.stringify(list)); } catch {} };
+export const unsealed = load;
+
+/** Starts a packet: keeps its words in this browser until it is sealed, so a closed tab loses nothing. */
+export function newPacket({ gift, seconds, note, kind, question, answer, sender }) {
+  const rec = { words: generateMnemonic(256), gift, seconds, note, kind, question, answer, sender };
+  save([...load(), rec]);
+  return rec;
+}
+
+/** Runs (or resumes) every step; onStep(k) reports progress from 1 to STEPS. Returns the packet's 0x address. */
+export async function seal(rec, me, onStep) {
+  const pk = await deriveUnifiedAccount(rec.words);
+  const key = privateKeyToAccount(pk.privateKey);
+  const read = (fn) => pub.readContract({ address: POT, abi: POT_ABI, functionName: fn, args: [fn === 'voucher' ? me.evm : pk.evm] });
+  const [code, [deadline]] = await Promise.all([pub.getCode({ address: pk.evm }), read('packets')]);
+  if (deadline > 0n) return finish(rec, pk.evm);
+
+  onStep(1);
+  if (!code && (await balanceOf(pk.evm)) < rec.gift * 0.99) {
+    await ensureKey(me);
+    await sendQor(me, pk.cosmos, rec.gift);
+  }
+  onStep(2);
+  if (!code) {
+    await relay('fees', { packet: pk.evm }).catch((e) => { if (!/already/.test(e.message)) throw e; });
+    await waitFor(async () => (await balanceOf(pk.evm)) > rec.gift + 0.2);
+  }
+  onStep(3);
+  await ensureKey(pk);
+  onStep(4);
+  if (!code) {
+    await sendNative(pk, [authorizeEvmDelegationMsg({ sender: pk.cosmos, delegate: dep.packetCode, blocks: 300 })]);
+    const consent = await fetchEvmDelegationConsent({ rest: REST, address: pk.cosmos });
+    await relay('install', { authorization: await key.signAuthorization({ contractAddress: dep.packetCode, chainId: 9800, nonce: Number(consent.nonce) }) });
+    await waitFor(async () => !!(await pub.getCode({ address: pk.evm })));
+  }
+  // A grabber's voucher from an earlier lucky grab tops this packet up before it opens.
+  if ((await read('voucher')) > 0n) {
+    const { v, r, s } = parseSignature(await privateKeyToAccount(me.privateKey).sign({ hash: hashOf(['string', 'uint256', 'address', 'address'], ['qpack/sponsor', 9800n, POT, pk.evm]) }));
+    await relay('sponsor', { packet: pk.evm, holder: me.evm, v: Number(v), r, s }).catch(() => {});
+  }
+  onStep(5);
+  const win = await fetchEvmWindow({ rest: REST, address: pk.cosmos }).catch(() => null);
+  if (!(win?.live ?? win?.window?.live)) {
+    // Blocks come about every 1.4 s; counting them at 1.3 s keeps the window open past the deadline and the sweep.
+    const blocks = Math.min(MAX_BLOCKS, Math.ceil((rec.seconds + 600) / 1.3));
+    const value = Math.ceil(((await balanceOf(pk.evm)) + 1) * 1e6);
+    await sendNative(pk, [openEvmWindowMsg({ sender: pk.cosmos, blocks, maxTxs: 1000, maxValue: String(value) })]);
+  }
+  onStep(6);
+  const end = BigInt(Math.floor(Date.now() / 1000) + rec.seconds);
+  const lock = rec.answer ? answerKey(pk.evm, rec.answer).address : NO_LOCK;
+  const note = JSON.stringify({ n: rec.note, q: rec.question || undefined, k: rec.kind || undefined, f: rec.sender });
+  const h = hashOf(['string', 'uint256', 'address', 'address', 'uint64', 'address', 'bytes32'], ['qpack/drop', 9800n, POT, pk.evm, end, lock, keccak256(toBytes(note))]);
+  const { v, r, s } = parseSignature(await key.sign({ hash: h }));
+  const tx = await relay('register', { packet: pk.evm, deadline: String(end), lock, note, v: Number(v), r, s });
+  await pub.waitForTransactionReceipt({ hash: tx });
+  return finish(rec, pk.evm);
+}
+
+const hashOf = (types, values) => keccak256(encodeAbiParameters(types.map((type) => ({ type })), values));
+
+function finish(rec, addr) {
+  save(load().filter((x) => x.words !== rec.words));
+  return addr;
+}
+
+async function waitFor(check) {
+  for (let i = 0; i < 20; i++) {
+    if (await check()) return;
+    await sleep(1500);
+  }
+  throw new Error('the chain did not catch up in time');
+}
