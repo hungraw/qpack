@@ -51,9 +51,10 @@ All with real transactions through the live site and relay:
 - One grab per wallet per packet, and no grab after the deadline.
 - Leftovers swept to the pot after the deadline, and a voucher won and spent on the holder's next packet.
 
-## AI usage
+## AI usage and audit
 
 - How the project was built with Claude Code: [AI_USAGE.md](AI_USAGE.md).
+- QCAI audit: 65/100, every finding answered in [docs/audit](docs/audit/README.md).
 
 ## Credits
 

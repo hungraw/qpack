@@ -27,7 +27,7 @@ I built Qpack alone, with Claude Code (Anthropic, Opus models) as the coding age
 1. **Live testnet runs.** Deposit, withdraw, drop, grab, locked grab with a wrong and a right answer, grab after the deadline, sweep and vouchers were all run on testnet with real transactions.
 2. **Tests that catch real bugs.** 13 contract tests, including a fuzz test on the 5 to 30% share and an invariant run of 128,000 random calls. Each test was checked by breaking the line it covers and seeing it fail.
 3. **Measured speed.** Frame time is measured with a benchmark, not by eye; the first download went from 804 KB to 160 KB gzipped.
-4. **QCAI.** Run on the final Pot source.
+4. **QCAI.** Run on the final Pot source; every finding answered in [docs/audit](docs/audit/README.md).
 
 ## What the AI got wrong, and how it was caught
 
