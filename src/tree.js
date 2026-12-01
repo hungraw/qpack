@@ -167,7 +167,7 @@ export function mountTree(canvas, S, onPick) {
       g.save();
       g.rotate((i / 5) * Math.PI * 2);
       const gr = g.createRadialGradient(0, 0, 3, 0, 0, 60);
-      gr.addColorStop(0, '#a83a5c'); gr.addColorStop(0.3, '#ecc3cf'); gr.addColorStop(1, '#ffffff');
+      gr.addColorStop(0, '#c25475'); gr.addColorStop(0.28, '#f4d6de'); gr.addColorStop(1, '#ffffff');
       g.fillStyle = gr;
       g.beginPath();
       g.moveTo(0, 0); g.bezierCurveTo(-34, -12, -32, -54, -7, -60); g.lineTo(0, -53); g.lineTo(7, -60); g.bezierCurveTo(32, -54, 34, -12, 0, 0);
@@ -622,7 +622,7 @@ export function mountTree(canvas, S, onPick) {
   scene.add(sparks);
 
   scene.add(new THREE.HemisphereLight(S.sky, S.ground, S.hemi));
-  const sun = new THREE.DirectionalLight('#fff3e2', S.sun);
+  const sun = new THREE.DirectionalLight('#fff3e2', S.sun * 1.1);
   scene.add(sun, sun.target);
 
   const controls = new OrbitControls(camera, canvas);
