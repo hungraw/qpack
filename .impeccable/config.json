@@ -8,7 +8,9 @@
   },
   "detector": {
     "ignoreRules": [],
-    "ignoreFiles": [],
+    "ignoreFiles": [
+      "docs/audit/qcai-report.html"
+    ],
     "ignoreValues": [
       {
         "rule": "dark-glow",
