@@ -178,7 +178,7 @@ input:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px color-mix(
 .note{font:var(--note);font-size:32px;color:var(--cream);text-wrap:balance}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding-top:16px;border-top:1px solid color-mix(in oklab,var(--gold),transparent 60%)}
 .wide .facts{grid-template-columns:repeat(4,1fr)}
-.facts span{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:color-mix(in oklab,var(--gold),var(--cream) 30%);opacity:.9}
+.facts span{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in oklab,var(--gold),var(--cream) 30%);opacity:.9}
 .facts b{display:block;font-weight:500;font-size:17px;font-variant-numeric:tabular-nums}
 .lock{padding:14px;border-radius:8px;background:rgba(40,0,6,.22);border:1px dashed color-mix(in oklab,var(--gold),transparent 40%);text-align:left}
 .lock .from{display:block}
@@ -243,8 +243,8 @@ body.no-gl.picked .plain{opacity:.3;transition:opacity .4s}
   nav{gap:16px;font-size:13px}
   .tag{top:58px;width:88vw}
   .powered{top:84px}
-  .stats{top:150px;right:auto;left:50%;translate:-50% 0;flex-direction:row;gap:26px;text-align:center;white-space:nowrap}
-  .stats b{font-size:26px}.stats span{font-size:9px}.stats .sample{display:none}
+  .stats{top:150px;right:auto;left:50%;translate:-50% 0;flex-direction:row;gap:26px;text-align:center;white-space:nowrap;animation-name:rise-c}
+  .stats b{font-size:26px}.stats span{display:block;font-size:11px;letter-spacing:.08em;white-space:normal;max-width:12ch;margin:4px auto 0}.stats .sample{display:none}
   .drop{right:18px;bottom:24px;width:62px;height:62px}
   .make{left:12px;right:12px;width:auto;bottom:100px}
   .toast{left:12px;right:12px;bottom:100px;justify-content:space-between}
