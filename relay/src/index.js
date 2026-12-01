@@ -84,7 +84,8 @@ export class Relay extends DurableObject {
     if (code || info[0] !== 0n) throw new Error('packet already set up');
     if (await this.ctx.storage.get(`fees:${packet}`)) throw new Error('fees already sent');
     await this.ctx.storage.put(`fees:${packet}`, Date.now());
-    return this.send(packet, '0x', GAS.fees, SETUP_FEES);
+    // A send that never went out must not block the packet for good.
+    return this.send(packet, '0x', GAS.fees, SETUP_FEES).catch(async (e) => { await this.ctx.storage.delete(`fees:${packet}`); throw e; });
   }
 
   async install(authorization) {
