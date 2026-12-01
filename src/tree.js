@@ -19,19 +19,22 @@ export function mountTree(canvas, S, onPick) {
   let dpr = Math.min(devicePixelRatio, 1.75);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 1.5, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(dpr);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(S.fog, 7, 15);
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
   const tree = new THREE.Group();
   scene.add(tree);
 
-  const U = { uTime: { value: 0 }, uGrow: { value: still ? 1 : 0 }, uBloom: { value: still ? 9 : 0 }, uWind: { value: still ? 0 : 1 } };
+  const U = { uTime: { value: 0 }, uGrow: { value: still ? 1 : 0 }, uBloom: { value: still ? 9 : 0 }, uWind: { value: still ? 0 : 1 }, uCrown: { value: new THREE.Vector3() }, uRad: { value: new THREE.Vector3(1, 1, 1) } };
   function patch(mat, kind) {
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
           uniform float uTime, uGrow, uBloom, uWind;
+          uniform vec3 uCrown, uRad;
           ${kind === 'bark' ? 'attribute vec3 aBase; attribute float aDepth;' : ''}
           ${kind === 'bloom' ? 'attribute float aDelay;' : ''}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -45,6 +48,10 @@ export function mountTree(canvas, S, onPick) {
             float bend = transformed.y * transformed.y;
             transformed.x += sin(uTime * 1.6 + ip.x * 0.8 + ip.z * 0.5) * uWind * bend * 0.35;
             transformed.z += cos(uTime * 1.2 + ip.z * 0.7) * uWind * bend * 0.25;` : ''}`)
+        .replace('#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+          ${kind === 'bloom' ? `// Lit as one soft cloud: normals lean out from the crown's centre, not the card's own facing.
+            vec3 sn = normalMatrix * normalize((vec3(instanceMatrix[3]) - uCrown) / (uRad * uRad));
+            transformedNormal = normalize(mix(transformedNormal * sign(dot(transformedNormal, sn) + 1e-4), sn, 0.7));` : ''}`)
         .replace('#include <project_vertex>', `
           vec4 mvPosition = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
@@ -55,6 +62,8 @@ export function mountTree(canvas, S, onPick) {
           mvPosition.z += cos(uTime * 0.7 + mvPosition.x * 0.5) * uWind * hgt * hgt * 0.0025;
           mvPosition = modelViewMatrix * mvPosition;
           gl_Position = projectionMatrix * mvPosition;`);
+      // Both faces keep the crown normal, so a card seen from behind is not dark.
+      if (kind === 'bloom') sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     };
     mat.customProgramCacheKey = () => kind;
     return mat;
@@ -186,7 +195,8 @@ export function mountTree(canvas, S, onPick) {
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   })();
-  const blossomMat = (mat) => Object.assign(mat, { map: bloomTex, alphaTest: 0.4, side: THREE.DoubleSide });
+  // With MSAA on, cut-out edges are smoothed rather than stepped.
+  const blossomMat = (mat) => Object.assign(mat, { map: bloomTex, alphaTest: 0.4, side: THREE.DoubleSide, alphaToCoverage: dpr < 1.5 });
 
   // Five-petal blossoms, opening in a wave from the trunk outward.
   const shape = new THREE.Shape();
@@ -204,7 +214,7 @@ export function mountTree(canvas, S, onPick) {
   // Petals let light through, so a blossom in shade still glows a little.
   Object.assign(flowerMat, { emissive: new THREE.Color('#4a2a32'), emissiveMap: bloomTex });
   const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, count);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), wp0 = new THREE.Vector3();
   let k = 0;
   for (const s of spots) for (let i = 0; i < per; i++) {
     const p = s.p.clone().add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.5));
@@ -214,11 +224,31 @@ export function mountTree(canvas, S, onPick) {
     delays[k] = (s.depth - 3) / 4 * 0.55 + Math.hypot(p.x, p.z) * 0.04 + rnd() * 0.3;
     flowers.setColorAt(k++, c.set(S.petals[Math.floor(rnd() * S.petals.length)]));
   }
+  const box = new THREE.Box3();
+  for (let i = 0; i < count; i++) flowers.getMatrixAt(i, m), box.expandByPoint(wp0.setFromMatrixPosition(m));
+  box.getCenter(U.uCrown.value);
+  box.getSize(U.uRad.value).multiplyScalar(0.5);
+  U.uCrown.value.y -= U.uRad.value.y * 0.4;
+  // Blossoms deep in the crown sit in its shade.
+  for (let i = 0; i < count; i++) {
+    flowers.getMatrixAt(i, m);
+    const out = wp0.setFromMatrixPosition(m).sub(U.uCrown.value).divide(U.uRad.value).length();
+    flowers.getColorAt(i, c);
+    flowers.setColorAt(i, c.multiplyScalar(0.62 + 0.38 * Math.min(out, 1)));
+  }
   flowerGeo.setAttribute('aDelay', new THREE.InstancedBufferAttribute(delays, 1));
   tree.add(flowers);
 
   // Soft contact shadow under the trunk, so the tree reads as an object you can turn.
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(radial(S.shadow)), transparent: true, depthWrite: false }));
+  // Plus the crown's dappled shade: a soft blot under each cluster of blossoms, painted once.
+  const dapple = radial(S.shadow), sg = dapple.getContext('2d');
+  for (const s of spots) {
+    const x = 64 + (s.p.x / 3.5) * 64, y = 64 + (s.p.z / 3.5) * 64, r = 4 + Math.abs(Math.sin(s.p.x * 12.9 + s.p.z * 78.2)) * 5;
+    const g = sg.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(40,50,55,${0.12 * Math.max(0, 1 - Math.hypot(x - 64, y - 64) / 56)})`); g.addColorStop(1, 'rgba(40,50,55,0)');
+    sg.fillStyle = g; sg.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(dapple), transparent: true, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = -3.39;
   tree.add(shadow);
@@ -296,6 +326,7 @@ export function mountTree(canvas, S, onPick) {
   tuftMat.map = new THREE.CanvasTexture(tuft);
   tuftMat.map.colorSpace = THREE.SRGBColorSpace;
   tuftMat.alphaTest = 0.45;
+  tuftMat.alphaToCoverage = dpr < 1.5;
   tuftMat.side = THREE.DoubleSide;
   const TUFTS = narrowStart ? 160 : 240;
   const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, TUFTS);

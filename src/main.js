@@ -3,11 +3,11 @@ import { mountTree } from './tree.js';
 import { myWallet, balanceOf, sendQor, ensureKey, isKeyed, feeOf, SEND_GAS, KEY_GAS, sleep, CHAIN_ID } from './wallet.js';
 import { pot, sync, grab, paidTo, answerKey, leaders, endsIn, short, BOT } from './pot.js';
 
-const mat = (c, em) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, emissive: em ?? '#000000' });
+const mat = (c, em) => new THREE.MeshLambertMaterial({ color: c, emissive: em ?? "#000000" });
 const STYLE = { material: mat, fog: '#cdd3d4', shadow: 'rgba(40,50,55,0.4)',
   bark: '#2f2622', petals: ['#f3a6b8', '#f8c9d3', '#ec8aa2', '#fde8ec'], red: '#c4122f', aura: 'rgba(255,214,150,0.6)', gold: '#e9c46a', string: '#5a2b2b',
   field: '#7d8c69', grass: ['#5f7a4a', '#76904f', '#4f6a40', '#8aa260'],
-  sky: '#e6ecef', ground: '#6b5d55', hemi: 1.8, sun: 1.3 };
+  sky: '#e6ecef', ground: '#8a5f66', hemi: 1.8, sun: 1.3 };
 // The tree has 36 branches for packets: open ones fill them as they are found, and fall off when they end.
 const empty = () => ({ gone: true, from: '', note: '', left: 0, grabs: 0, ends: '' });
 const PACKETS = Array.from({ length: 36 }, empty);
