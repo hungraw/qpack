@@ -230,6 +230,41 @@ export function mountTree(canvas, S, onPick) {
   }
   tree.add(fallen);
 
+  // A few wildflowers in the grass: six kinds, one instanced draw each, swaying with the tufts.
+  const paint = (g, col) => {
+    c.set(col);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
+    return g;
+  };
+  const head = (k, x, y, z) => [
+    ...Array.from({ length: k.n }, (_, i) => paint(new THREE.CircleGeometry(1, 8).scale(k.len / 2, k.wide / 2, 1).translate(k.len / 2, 0, 0)
+      .rotateX(-Math.PI / 2).rotateZ(k.cup).rotateY((i / k.n) * Math.PI * 2).translate(x, y, z), k.petal)),
+    paint(new THREE.SphereGeometry(k.eye, 6, 4).scale(1, 0.6, 1).translate(x, y + 0.004, z), k.centre),
+  ];
+  const KINDS = [
+    { name: 'daisy', n: 11, len: 0.075, wide: 0.02, cup: 0.12, eye: 0.018, petal: '#f3f0e8', centre: '#dcae3a', h: 0.56, count: 9 },
+    { name: 'buttercup', n: 5, len: 0.045, wide: 0.034, cup: 0.45, eye: 0.01, petal: '#e6c13c', centre: '#c9971e', h: 0.5, count: 7 },
+    { name: 'forget-me-not', n: 5, len: 0.026, wide: 0.022, cup: 0.15, eye: 0.006, petal: '#9fb8d6', centre: '#efd36b', h: 0.44, count: 6, heads: 3 },
+    { name: 'violet', n: 5, len: 0.042, wide: 0.032, cup: 0.3, eye: 0.007, petal: '#7c5b9c', centre: '#efd36b', h: 0.32, count: 5 },
+    { name: 'clover', n: 16, len: 0.034, wide: 0.011, cup: 1.15, eye: 0.016, petal: '#c88ba7', centre: '#b77190', h: 0.38, count: 6 },
+    { name: 'poppy', n: 4, len: 0.085, wide: 0.07, cup: 0.5, eye: 0.016, petal: '#d8785c', centre: '#3b2b26', h: 0.64, count: 4 },
+  ];
+  const wildMat = patch(S.material('#ffffff'), 'grass');
+  wildMat.vertexColors = true;
+  wildMat.side = THREE.DoubleSide;
+  for (const k of KINDS) {
+    const tops = k.heads ? [[0, 0], [0.035, 0.03], [-0.03, 0.025]] : [[0, 0]];
+    const parts = [paint(new THREE.CylinderGeometry(0.004, 0.006, k.h, 4).translate(0, k.h / 2, 0), '#4f6a3c')];
+    tops.forEach(([x, z], i) => parts.push(...head(k, x, k.h - i * 0.04, z)));
+    const wild = new THREE.InstancedMesh(mergeGeometries(parts), wildMat, k.count);
+    for (let i = 0; i < k.count; i++) {
+      const r = 0.7 + rnd() * (MEADOW - 1.4), a = rnd() * Math.PI * 2, sc = 0.85 + rnd() * 0.3;
+      m.compose(new THREE.Vector3(Math.cos(a) * r, GROUND, Math.sin(a) * r), q.setFromEuler(e.set(0, rnd() * 6.28, 0)), new THREE.Vector3(sc, sc, sc));
+      wild.setMatrixAt(i, m);
+    }
+    tree.add(wild);
+  }
+
   // Small life: crickets hop in the grass, butterflies loop the crown, pollen drifts, birds cross now and then.
   const critterMat = S.material('#3b4a2c');
   const crickets = Array.from({ length: 8 }, () => {
