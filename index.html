@@ -1,12 +1,363 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>QoreChain dApp</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qpack</title>
+<meta name="description" content="Red packets with random shares on QoreChain. Grab a share from the tree, or drop a packet of your own.">
+<meta property="og:title" content="Qpack">
+<meta property="og:description" content="Red packets with random shares on QoreChain. Grab a share from the tree, or drop a packet of your own.">
+<meta property="og:image" content="og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#cfd5d6">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -8 16 16'><g fill='%23c4122f'><circle r='3.2' cy='-4'/><circle r='3.2' cx='3.8' cy='-1.2'/><circle r='3.2' cx='2.4' cy='3.3'/><circle r='3.2' cx='-2.4' cy='3.3'/><circle r='3.2' cx='-3.8' cy='-1.2'/></g><circle r='1.6' fill='%23f3e1a6'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--ground);color:var(--ink);font:15px/1.45 var(--ui);-webkit-font-smoothing:antialiased}
+::selection{background:var(--red);color:var(--on-red)}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.2s cubic-bezier(.16,1,.3,1)}
+#scene.ready{opacity:1}
+.top,.drop,.stats,.board-toggle,.feed{animation:rise 1.1s cubic-bezier(.16,1,.3,1) both}
+.tag{animation:rise-c 2.8s cubic-bezier(.16,1,.3,1) 1.4s both}
+body.quiet .tag{opacity:0;transition:opacity 1.6s}
+.powered{position:fixed;left:50%;top:30px;translate:-50% 0;font-size:11px;letter-spacing:.06em;color:var(--faint);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity 1.4s}.powered b{font-weight:500;color:var(--red)}
+body.quiet .powered{opacity:1;transition-delay:1.2s}
+@keyframes rise-c{from{opacity:0;translate:-50% 14px;filter:blur(4px)}}
+.stats,.feed{animation-delay:2.6s}.drop,.board-toggle{animation-delay:2.4s}
+@keyframes rise{from{opacity:0;translate:0 10px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.top{position:fixed;z-index:5;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:28px 36px;pointer-events:none}
+.top>*{pointer-events:auto}
+nav{display:flex;gap:28px;align-items:center;font-size:14px}
+nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.wallet{position:relative;display:flex;align-items:center;gap:5px;font:inherit;color:inherit;border:0;background:none;cursor:pointer;font-variant-numeric:tabular-nums;padding:6px 10px;margin:-6px -10px;border-radius:8px;transition:background .6s}
+.wallet:hover,.wallet[aria-expanded=true]{background:color-mix(in oklab,var(--ink),transparent 92%)}
+.wallet svg{transition:rotate .3s}.wallet[aria-expanded=true] svg{rotate:180deg}
+.wallet.landed{background:var(--credit-tint);animation:credit 1.2s cubic-bezier(.16,1,.3,1)}
+.wallet.landed b{color:var(--credit)}
+@keyframes credit{20%{scale:1.08}}
+.plus{position:absolute;right:10px;top:100%;margin-top:6px;padding:3px 8px;border-radius:6px;background:var(--credit-tint);color:var(--credit);font-size:13px;font-weight:600;white-space:nowrap;animation:plus 2.6s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes plus{from{opacity:0;translate:0 -8px}15%{opacity:1;translate:0 0}75%{opacity:1}to{opacity:0;translate:0 4px}}
+.coin{position:fixed;z-index:9;left:0;top:0;padding:6px 12px;border-radius:999px;background:var(--gold);color:#5a0a14;font-weight:600;font-size:15px;white-space:nowrap;pointer-events:none;box-shadow:0 8px 24px -8px rgba(120,60,0,.6)}
+.tag{position:fixed;left:50%;top:6px;translate:-50% 0;width:min(540px,46vw);pointer-events:none;font-weight:400}
+.tag svg{display:block;width:100%;overflow:visible}
+.tag text{fill:var(--ink);font-family:var(--display-family);letter-spacing:-0.01em}
+.tag .l1{font-size:64px}.tag .l2{font-size:46px}.tag .it{font-style:italic}.tag .qc{fill:var(--red)}
+.sound{display:flex;align-items:center;gap:7px;padding:0;border:0;background:none;font:inherit;color:var(--soft);cursor:pointer}
+.sound[aria-pressed=true]{color:var(--ink)}
+.sound .on,.sound[aria-pressed=true] .off{display:none}.sound[aria-pressed=true] .on{display:inline}
+.feed{position:fixed;left:50%;bottom:40px;translate:-50% 0;max-width:min(560px,52vw);padding:7px 14px;border-radius:999px;background:color-mix(in oklab,var(--ground),transparent 25%);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.feed>span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;animation:feedin .7s cubic-bezier(.16,1,.3,1)}
+.feed b{font-weight:500;color:var(--ink)}.feed .you{color:var(--credit)}.feed em{font-style:normal;color:var(--red)}
+@keyframes feedin{from{opacity:0;translate:0 8px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.stats{position:fixed;right:36px;top:84px;display:flex;flex-direction:column;gap:14px;text-align:right;pointer-events:none}
+.stats b{display:block;font:400 38px/1 var(--display-family);font-variant-numeric:tabular-nums}
+.stats span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.stats .sample{font-size:11px;color:var(--faint)}
+.icon-btn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;cursor:pointer;border:1px solid currentColor;background:transparent;color:inherit;transition:background .2s,transform .2s cubic-bezier(.16,1,.3,1)}
+.icon-btn:hover{transform:rotate(90deg)}
+.board-toggle{position:fixed;left:36px;bottom:32px;display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:999px;border:var(--card-border);background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;box-shadow:var(--card-shadow)}
+.board-toggle[aria-expanded=true]{background:var(--ink);color:var(--card)}
+.board,.purse{position:fixed;z-index:3;left:24px;bottom:92px;width:340px;padding:22px;background:var(--card);border:var(--card-border);border-radius:var(--radius);box-shadow:var(--card-shadow);transition:translate .5s cubic-bezier(.16,1,.3,1),opacity .4s}
+.board[inert]{translate:calc(-100% - 40px) 0;opacity:0}
+.purse{z-index:6;left:auto;bottom:auto;right:24px;top:70px;width:320px;max-height:calc(100dvh - 86px);overflow:auto}
+.purse[inert]{translate:0 -12px;opacity:0;visibility:hidden;transition:translate .3s,opacity .3s,visibility 0s .3s}
+.purse .bal{font:400 44px/1 var(--display-family);font-variant-numeric:tabular-nums}.purse .bal small{font-size:.4em;margin-left:.2em}
+.purse .net{margin-top:6px;font-size:12px;color:var(--faint)}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:16px}
+.acts button{padding:9px 0;border-radius:8px;border:1px solid color-mix(in oklab,var(--ink),transparent 80%);background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;transition:background .2s,color .2s}
+.acts button:hover{background:color-mix(in oklab,var(--ink),transparent 93%)}
+.acts button[aria-expanded=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.pane{margin-top:12px;padding:14px;border-radius:10px;background:color-mix(in oklab,var(--ink),transparent 95%)}
+.pane .lbl{display:block;margin:0 0 6px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+.pane input{color:var(--ink);background:var(--card);border:var(--field-border);margin-bottom:10px;font-size:14px}
+.pane input::placeholder{color:var(--faint)}
+.addr{display:flex;gap:8px;align-items:center}
+.addr code{flex:1;min-width:0;font:12px/1.4 ui-monospace,Menlo,monospace;word-break:break-all;color:var(--ink);transition:filter .3s}
+.addr code.blur{filter:blur(5px);user-select:none}
+.addr .icon-btn{flex:none;width:30px;height:30px;color:var(--soft);border-color:color-mix(in oklab,var(--ink),transparent 80%)}
+.addr .icon-btn:hover{transform:none;background:color-mix(in oklab,var(--ink),transparent 92%)}
+.amt{display:flex;gap:6px}.amt input{flex:1}
+.amt button{height:42px;padding:0 12px;border-radius:6px;border:var(--field-border);background:var(--card);font:inherit;font-size:13px;color:var(--soft);cursor:pointer}
+.hint{margin:8px 0 0;font-size:12px;line-height:1.45;color:var(--soft)}.hint.bad{color:var(--red)}.hint.ok,.hint .ok{color:var(--credit)}
+.go{width:100%;margin-top:10px;padding:10px;border:0;border-radius:8px;background:var(--ink);color:var(--card);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.go.ghost{background:none;color:var(--ink);border:1px solid color-mix(in oklab,var(--ink),transparent 75%)}
+.warn svg{flex:none;margin-top:1px}.warn span{flex:1}.warn[hidden]{display:none}
+.warn-x{flex:none;display:grid;place-items:center;width:20px;height:20px;margin:-2px -4px 0 0;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}.warn-x:hover{background:color-mix(in oklab,var(--red),transparent 85%)}
+.warn{display:flex;gap:8px;align-items:flex-start;margin-top:16px;padding:10px 12px;border-radius:8px;background:color-mix(in oklab,var(--red),transparent 90%);color:color-mix(in oklab,var(--red),var(--ink) 35%);font-size:12px;line-height:1.45}
+.tabs{display:flex;gap:4px;padding:3px;margin-bottom:6px;border-radius:9px;background:color-mix(in oklab,var(--ink),transparent 94%)}
+.tabs button{flex:1;padding:7px 0;border:0;border-radius:7px;background:none;font:inherit;font-size:13px;color:var(--soft);cursor:pointer;transition:background .2s,color .2s}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.board .note-line{margin:10px 0 2px;font-size:12px;color:var(--faint)}
+.board header,.purse header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.board h2,.purse h2{font:400 30px/1 var(--display-family)}
+.purse h3{font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:18px 0 8px}
+.board ol,.purse ol{list-style:none;padding:0}
+.board li,.purse li{display:grid;grid-template-columns:30px 1fr auto;gap:8px;padding:9px 0;border-top:1px solid color-mix(in oklab,var(--ink),transparent 90%);font-size:14px;font-variant-numeric:tabular-nums}
+.board li i{font-style:normal;color:var(--faint)}
+.board li.me{margin-top:6px;border-top:1px dashed color-mix(in oklab,var(--ink),transparent 70%);color:var(--credit);font-weight:500}.board li.me i{color:var(--credit)}
+.board li.you{color:var(--credit)}
+.purse li.empty{display:block;color:var(--faint)}
+.purse li{grid-template-columns:1fr auto}.purse li.you{color:var(--credit)}.purse li em{align-self:start;font-style:normal;font-size:12px;padding:2px 7px;border-radius:6px;background:var(--credit-tint)}.purse li small{display:block;font-size:12px;color:var(--faint)}
+#sent em{background:color-mix(in oklab,var(--ink),transparent 92%);color:var(--soft)}
+.purse .bal .plus{position:static;display:inline-block;vertical-align:middle;margin:0 0 0 12px;font:600 13px/1.4 var(--ui)}
+.board .sample,.purse .sample{margin-top:16px;font-size:11px;color:var(--faint)}
+.drop{position:fixed;right:36px;bottom:32px;width:72px;height:72px;border-radius:50%;border:var(--drop-border);background:var(--red);color:var(--on-red);display:grid;place-items:center;cursor:pointer;box-shadow:var(--drop-shadow);transition:transform .25s cubic-bezier(.16,1,.3,1)}
+.drop:hover{transform:scale(1.06)}
+.drop svg{transition:rotate .35s cubic-bezier(.16,1,.3,1)}.drop[aria-expanded=true] svg{rotate:45deg}
+.make{position:fixed;z-index:4;right:24px;bottom:120px;width:360px;max-height:calc(100dvh - 196px);overflow:auto;padding:18px 20px 20px;background:var(--card);border:var(--card-border);border-radius:var(--radius);box-shadow:var(--card-shadow);transform-origin:calc(100% - 36px) calc(100% + 60px);transition:scale .4s cubic-bezier(.16,1,.3,1),opacity .3s}
+.make[inert]{scale:.6;opacity:0;visibility:hidden;transition:scale .3s,opacity .25s,visibility 0s .3s}
+.make header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.make h2{font:400 30px/1 var(--display-family)}
+.make .lbl{display:block;margin:12px 0 5px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+.make input{padding:9px 12px;color:var(--ink);background:var(--field);border:var(--field-border);font-size:15px}
+.make input::placeholder{color:var(--faint)}
+.make .amt{position:relative}.make .amt input{font:400 24px/1 var(--display-family);padding:8px 56px 8px 12px;font-variant-numeric:tabular-nums}
+.make .unit{position:absolute;right:12px;top:50%;translate:0 -50%;font-size:13px;color:var(--soft)}
+.quick{display:flex;gap:6px;margin-top:8px}
+.quick button,.seg button{flex:1;padding:7px 0;border-radius:7px;border:1px solid color-mix(in oklab,var(--ink),transparent 82%);background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;transition:background .2s,color .2s}
+.quick button:hover,.seg button:hover{background:color-mix(in oklab,var(--ink),transparent 93%)}
+.seg{display:flex;gap:6px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+#mkQ input{margin-top:8px}
+.tpl{position:relative;margin-top:10px;padding:12px 48px 12px 14px;border-radius:10px;border:1px solid color-mix(in oklab,var(--ink),transparent 85%);background:var(--field)}
+.tpl span{display:block;font-size:15px;line-height:1.35}.tpl.emoji span{font-size:24px;letter-spacing:.08em}
+.tpl small{display:block;margin-top:4px;font-size:12px;color:var(--faint)}
+.tpl button{position:absolute;right:8px;top:50%;translate:0 -50%;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--soft);cursor:pointer}
+.tpl button:hover{background:color-mix(in oklab,var(--ink),transparent 92%);color:var(--ink)}
+.own{display:flex;align-items:center;gap:6px;margin-top:8px;padding:4px 0;border:0;background:none;font:inherit;font-size:13px;color:var(--soft);cursor:pointer}
+.own:hover{color:var(--ink)}.own svg{transition:rotate .25s}.own[aria-expanded=true] svg{rotate:180deg}
+.ask{position:relative}.ask input{padding-right:42px}
+.ask button{position:absolute;right:6px;bottom:5px;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:var(--soft);cursor:pointer}
+.ask button:hover,.ask button[aria-expanded=true]{background:color-mix(in oklab,var(--ink),transparent 92%);color:var(--ink)}
+.picker{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;margin-top:6px;padding:6px;border-radius:8px;border:var(--field-border);background:var(--field)}
+.picker button{aspect-ratio:1;border:0;border-radius:6px;background:none;font-size:20px;line-height:1;cursor:pointer}
+.picker button:hover{background:color-mix(in oklab,var(--ink),transparent 92%)}
+.make .hint:empty{display:none}
+.need{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:8px;padding:9px 12px;border:0;border-radius:8px;background:color-mix(in oklab,var(--red),transparent 90%);color:color-mix(in oklab,var(--red),var(--ink) 30%);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.need[hidden]{display:none}
+.need:hover{background:color-mix(in oklab,var(--red),transparent 84%)}.need b{font-weight:600;white-space:nowrap}
+.hang{width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;background:var(--red);color:var(--on-red);font:inherit;font-size:15px;font-weight:600;cursor:pointer;box-shadow:var(--drop-shadow);transition:transform .2s cubic-bezier(.16,1,.3,1)}
+.hang:hover{transform:translateY(-1px)}
+.fly{position:fixed;z-index:9;left:0;top:0;width:28px;height:38px;border-radius:4px;background:linear-gradient(160deg,color-mix(in oklab,var(--red),#fff 12%),var(--red));box-shadow:inset 0 9px 0 -8px var(--gold),0 8px 20px -6px rgba(120,0,20,.5);pointer-events:none}
+.fly::after{content:"";position:absolute;left:50%;top:13px;width:8px;height:8px;translate:-50% 0;border-radius:50%;background:var(--gold)}
+.toast{position:fixed;z-index:5;right:36px;bottom:120px;display:flex;align-items:center;gap:14px;padding:12px 12px 12px 16px;border-radius:12px;background:var(--card);border:var(--card-border);box-shadow:var(--card-shadow);font-size:13px;color:var(--soft);animation:toast .5s cubic-bezier(.16,1,.3,1);transition:opacity .5s,translate .5s}
+.toast b{display:block;font-size:14px;font-weight:600;color:var(--credit)}
+.toast button{padding:8px 12px;border-radius:8px;border:1px solid color-mix(in oklab,var(--ink),transparent 80%);background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.toast.out{opacity:0;translate:0 8px}
+@keyframes toast{from{opacity:0;translate:0 12px}}
+.wallet .minus{background:color-mix(in oklab,var(--red),transparent 88%);color:var(--red)}
+/* Fields show focus in themselves: ink border plus a soft halo. Buttons and links get a ring only from the keyboard. */
+input{transition:border-color .15s,box-shadow .15s}
+input:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in oklab,var(--ink),transparent 88%)}
+.lock input:focus{border-color:var(--gold);box-shadow:0 0 0 3px color-mix(in oklab,var(--gold),transparent 70%)}
+:is(button,a):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.env :is(button,a):focus-visible{outline-color:var(--gold)}
+.drop:focus-visible{outline-offset:4px}
+.sheet{position:fixed;z-index:2;right:44px;top:50%;transform:translateY(-54%);--cream:#fff4e2;--w:340px;--r:1.4}
+.sheet[hidden],.draw[hidden]{display:none}
+.env{position:relative;width:var(--w);min-height:min(calc(var(--w) * var(--r)),62vh);padding:34px 30px 28px;display:flex;flex-direction:column;justify-content:space-between;gap:20px;text-align:center;color:var(--cream);
+  background:radial-gradient(120% 80% at 30% 0%,color-mix(in oklab,var(--red),#fff 12%),var(--red) 55%,color-mix(in oklab,var(--red),#000 22%));
+  border-radius:10px;box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 40px 70px -30px rgba(60,0,10,.65);transform-origin:50% -40px;animation:hang 1.1s cubic-bezier(.2,1.4,.4,1) both,sway 6s ease-in-out 1.1s infinite;overflow:hidden}
+.sheet.sponsored .env{box-shadow:0 0 0 1px color-mix(in oklab,var(--gold),transparent 30%),0 0 46px 8px color-mix(in oklab,var(--gold),transparent 55%),0 40px 70px -30px rgba(60,0,10,.65)}
+@keyframes hang{from{opacity:0;translate:0 -36px;rotate:-5deg}}
+@keyframes sway{50%{rotate:.8deg}}
+.env>*{position:relative}
+.motif{position:absolute;inset:0;pointer-events:none;color:var(--gold)}
+.style-0 .motif::before{content:"";position:absolute;left:0;right:0;top:86px;height:1px;background:var(--gold);opacity:.8}
+.style-0 .motif::after{content:"qp";position:absolute;left:50%;top:86px;translate:-50% -50%;width:44px;height:44px;border-radius:50%;background:var(--gold);color:var(--red);display:grid;place-items:center;font:italic 22px/1 var(--display-family);box-shadow:0 2px 6px rgba(80,0,0,.35)}
+.style-0 .from{margin-bottom:46px}
+.style-1 .motif::before{content:"";position:absolute;inset:11px;border:1px solid var(--gold);border-radius:5px;opacity:.85}
+.style-1 .motif::after{content:"";position:absolute;inset:16px;border:1px solid var(--gold);border-radius:3px;opacity:.35}
+.motif svg{display:none}
+.style-2 .motif svg{display:block;position:absolute;left:50%;top:50%;width:78%;translate:-50% -50%;opacity:.16}
+.from{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.note{font:var(--note);font-size:32px;color:var(--cream);text-wrap:balance}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding-top:16px;border-top:1px solid color-mix(in oklab,var(--gold),transparent 60%)}
+.wide .facts{grid-template-columns:repeat(4,1fr)}
+.facts span{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:color-mix(in oklab,var(--gold),var(--cream) 30%);opacity:.9}
+.facts b{display:block;font-weight:500;font-size:17px;font-variant-numeric:tabular-nums}
+.lock{padding:14px;border-radius:8px;background:rgba(40,0,6,.22);border:1px dashed color-mix(in oklab,var(--gold),transparent 40%);text-align:left}
+.lock .from{display:block}
+.lock p{margin:6px 0 10px;font-size:15px}
+.lock .ans-msg{margin:8px 0 0;font-size:13px;color:var(--gold)}.lock .ans-msg:empty{display:none}
+.lock.wrong{animation:shake .45s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
+.btn:disabled{opacity:.55;cursor:not-allowed;transform:none;filter:none}
+.facts b.soon{color:#ffd27a}
+input{width:100%;padding:11px 12px;font:inherit;color:var(--cream);background:rgba(30,0,4,.3);border:1px solid color-mix(in oklab,var(--gold),transparent 50%);border-radius:6px}
+input::placeholder{color:color-mix(in oklab,var(--cream),transparent 45%)}
+.btn{width:100%;padding:14px;font:inherit;font-weight:600;border:0;border-radius:8px;background:var(--gold);color:color-mix(in oklab,var(--red),#000 35%);cursor:pointer;box-shadow:0 8px 20px -10px rgba(60,0,0,.7);transition:transform .2s cubic-bezier(.16,1,.3,1),filter .2s}
+.btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+.close{position:absolute;top:14px;right:14px;z-index:1;color:var(--cream);border-color:color-mix(in oklab,var(--gold),transparent 40%);background:rgba(40,0,6,.18)}
+.close:hover,.share:hover{background:rgba(40,0,6,.35)}
+.share{position:absolute;top:14px;left:14px;z-index:1;color:var(--cream);border-color:color-mix(in oklab,var(--gold),transparent 40%);background:rgba(40,0,6,.18)}
+.share:hover{transform:none}
+.copied{position:absolute;top:56px;left:14px;z-index:1;padding:3px 8px;border-radius:6px;background:rgba(40,0,6,.35);color:var(--cream);font-size:12px;animation:plus 1.8s cubic-bezier(.16,1,.3,1) forwards}
+.tassel{position:absolute;left:50%;top:100%;translate:-50% 0;width:40px;height:120px;color:var(--gold);transform-origin:50% 0;animation:tswing 3.2s ease-in-out infinite}
+@keyframes tswing{50%{rotate:5deg}}
+.sheet:not(.has-tassel) .tassel{display:none}
+body.picked .stats,body.making .stats,body.drawing .feed,body.drawing .tag,body.drawing .stats,body.drawing .drop,body.drawing .board-toggle,body.drawing .board,body.drawing .make{opacity:0;pointer-events:none}
+.tag,.stats,.drop,.board-toggle,.feed{transition:opacity .6s}
+.draw{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:7vh;text-align:center;background:radial-gradient(70% 60% at 50% 45%,transparent 45%,var(--veil) 100%),linear-gradient(transparent 55%,var(--veil) 92%);animation:fade .8s cubic-bezier(.16,1,.3,1);pointer-events:none}
+.draw>*{pointer-events:auto}
+.draw .btn{width:auto}
+.big{animation:land .7s cubic-bezier(.16,1,.3,1);font:var(--big);font-size:min(10vh,16vw);line-height:1;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;min-height:1em}
+.big.won{font-size:min(13vh,18vw);color:var(--ink)}
+.big small{font-size:.32em;letter-spacing:0;margin-left:.2em}
+.readout{padding:26px 44px 24px;border-radius:22px;background:color-mix(in oklab,var(--ground),transparent 22%);-webkit-backdrop-filter:blur(18px) saturate(1.1);backdrop-filter:blur(18px) saturate(1.1);border:1px solid color-mix(in oklab,var(--ink),transparent 88%);box-shadow:0 30px 60px -30px rgba(30,40,48,.5)}
+.sub{margin-top:14px;font-size:17px;color:var(--soft)}
+.sub a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.strip{list-style:none;padding:0;display:flex;align-items:center;justify-content:center;margin-top:22px;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+.strip li{white-space:nowrap;padding:6px 12px;border-radius:6px;transition:background .4s,color .4s}
+.strip{gap:8px}
+.strip .sep{width:22px;height:1px;padding:0;background:currentColor;opacity:.5}
+.strip li.done{color:var(--ink);background:color-mix(in oklab,var(--ink),transparent 92%)}
+.strip li.done::after{content:" \2713";letter-spacing:0}
+.strip li.on{color:var(--red);background:color-mix(in oklab,var(--red),transparent 88%);animation:step 1s ease-in-out infinite}
+.strip li.paid.done{color:var(--credit);background:var(--credit-tint)}
+.strip li.bad{color:var(--red);background:color-mix(in oklab,var(--red),transparent 88%)}
+.big.missed{font-size:min(9vh,13vw);color:var(--soft)}
+@keyframes step{50%{background:color-mix(in oklab,var(--red),transparent 78%)}}
+.again{margin:22px auto 0;width:auto;padding:12px 26px}
+@keyframes fade{from{opacity:0}}
+.toast b.ink{color:var(--ink)}
+.loading{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;animation:fade .8s .7s both;transition:opacity .8s}
+.loading svg{animation:breathe 2.4s ease-in-out infinite}
+#scene.ready~.loading,body.no-gl .loading{opacity:0}
+@keyframes breathe{50%{opacity:.45;scale:.9}}
+.plain{display:none;position:fixed;z-index:2;left:50%;top:max(230px,34dvh);translate:-50% 0;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - max(230px,34dvh) - 110px);overflow:auto;padding:22px;background:var(--card);border:var(--card-border);border-radius:var(--radius);box-shadow:var(--card-shadow)}
+body.no-gl .plain{display:block}
+body.no-gl.picked .plain{opacity:.3;transition:opacity .4s}
+@media (min-width:721px){body.no-gl .sheet{right:50%;transform:translate(50%,-50%);z-index:3}}
+.plain h2{font:400 30px/1 var(--display-family)}
+.plain ol{list-style:none;padding:0;margin-top:12px}
+.plain button{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;width:100%;padding:11px 0;border:0;border-top:1px solid color-mix(in oklab,var(--ink),transparent 90%);background:none;font:inherit;font-size:14px;color:var(--ink);text-align:left;cursor:pointer}
+.plain small{display:block;font-size:12px;color:var(--faint)}.plain b{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+@keyframes land{from{opacity:0;scale:.92;filter:blur(6px)}}
+@media (max-width:720px){
+  .top{padding:18px 18px}
+  nav{gap:16px;font-size:13px}
+  .tag{top:58px;width:88vw}
+  .powered{top:84px}
+  .stats{top:150px;right:auto;left:50%;translate:-50% 0;flex-direction:row;gap:26px;text-align:center;white-space:nowrap}
+  .stats b{font-size:26px}.stats span{font-size:9px}.stats .sample{display:none}
+  .drop{right:18px;bottom:24px;width:62px;height:62px}
+  .make{left:12px;right:12px;width:auto;bottom:100px}
+  .toast{left:12px;right:12px;bottom:100px;justify-content:space-between}
+  .feed{bottom:104px;max-width:90vw;font-size:13px}
+  body.picked .feed{opacity:0}
+  .sound span{display:none}
+  .board-toggle{left:18px;bottom:30px;padding:10px 14px;font-size:13px}
+  .board{left:12px;right:12px;width:auto;bottom:96px}
+  .purse{right:12px;left:12px;width:auto;top:62px}
+  .readout{padding:20px 18px;margin:0 14px}
+  .strip{font-size:11px;gap:6px;letter-spacing:.06em}.strip li{padding:6px 8px}.strip .sep{width:10px}
+  .sheet{left:14px;right:14px;top:auto;bottom:14px;transform:none}
+  .env{width:auto;min-height:0;padding:28px 22px 22px;gap:16px}
+  .note{font-size:27px}
+  .style-0 .from{margin-bottom:40px}
+  .style-0 .motif::before,.style-0 .motif::after{top:72px}
+  .tassel{display:none}
+}
+
+:root{--ground:#cfd5d6;--ink:#1c1f22;--soft:#4b5358;--faint:#6d767b;--red:#c4122f;--on-red:#fff;--card:#f5f6f4;--field:#fff;
+--card-border:1px solid rgba(28,31,34,.14);--field-border:1px solid rgba(28,31,34,.22);--radius:14px;--card-shadow:0 24px 60px -24px rgba(30,40,48,.45);
+--drop-border:0;--drop-shadow:0 14px 30px -10px rgba(140,10,30,.55);--veil:rgba(207,213,214,.8);--credit:#1f7a4d;--credit-tint:rgba(31,122,77,.13);--gold:#e9c46a;--ui:'Helvetica Neue',Helvetica,Arial,sans-serif;--display-family:'Instrument Serif',serif;--note:400 28px/1.1 'Instrument Serif',serif;--big:400 1em/1 'Instrument Serif',serif;}
+body{background:linear-gradient(#aeb9c0,#d4d8d6 55%,#dcdcd6)}
+
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="A peach blossom tree with red packets hanging from it"></canvas>
+<div class="loading" aria-hidden="true"><svg width="30" height="30" viewBox="-8 -8 16 16"><g fill="#c4122f"><circle r="3.2" cy="-4"/><circle r="3.2" cx="3.8" cy="-1.2"/><circle r="3.2" cx="2.4" cy="3.3"/><circle r="3.2" cx="-2.4" cy="3.3"/><circle r="3.2" cx="-3.8" cy="-1.2"/></g><circle r="1.6" fill="#f3e1a6"/></svg></div>
+<section class="plain" id="plain" aria-label="Open packets"><h2>Open packets</h2><p class="hint">This browser can't draw the tree, so the packets are listed here.</p><ol></ol></section>
+<header class="top">
+  <a class="logo" href="#" aria-label="Qpack"><svg width="76" height="48" viewBox="0 0 76 48"><text x="2" y="34" font-family="Instrument Serif" font-size="44" fill="#1c1f22">q<tspan font-style="italic">p</tspan></text><g transform="translate(62 12)" fill="#c4122f"><circle r="3.2" cx="0" cy="-4"/><circle r="3.2" cx="3.8" cy="-1.2"/><circle r="3.2" cx="2.4" cy="3.3"/><circle r="3.2" cx="-2.4" cy="3.3"/><circle r="3.2" cx="-3.8" cy="-1.2"/><circle r="1.6" fill="#f3e1a6"/></g></svg></a>
+  <nav><button class="sound" id="sound" aria-pressed="false" aria-label="Sound"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7v4h3l4 3V4L5 7z"/><path class="on" d="M12 6.5a3.5 3.5 0 0 1 0 5M14 4.5a6.5 6.5 0 0 1 0 9"/><path class="off" d="M12.5 7l4 4m0-4l-4 4"/></svg><span>Sound</span></button><a href="https://github.com/hungraw/qpack#how-it-plays" target="_blank" rel="noopener">How it works</a><button class="wallet" id="wallet" aria-expanded="false" aria-controls="purse">Wallet <b id="bal">0.000</b> QOR<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3"/></svg></button></nav>
+</header>
+<h1 class="tag"><span class="sr">Red packets with random shares on QoreChain.</span><svg viewBox="0 0 1000 250" aria-hidden="true"><path id="arc1" d="M 70 215 Q 500 -15 930 215" fill="none"/><path id="arc2" d="M 300 214 Q 500 128 700 214" fill="none"/><text class="l1"><textPath href="#arc1" startOffset="50%" text-anchor="middle">Red packets with <tspan class="it">random</tspan> shares</textPath></text><text class="l2"><textPath href="#arc2" startOffset="50%" text-anchor="middle">on <tspan class="qc">QoreChain</tspan>.</textPath></text></svg></h1>
+<p class="powered">Powered by <b>QoreChain</b></p>
+<p class="feed" id="feed" aria-live="polite"></p>
+<div class="stats"><div><b id="statPackets"></b><span>packets on the tree</span></div><div><b id="statQor"></b><span>QOR inside</span></div><div><b id="statOpened"></b><span>packets opened</span></div><p class="sample">Sample data</p></div>
+<button class="board-toggle" id="boardToggle" aria-expanded="false" aria-controls="board"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="8" width="4" height="7" rx="1"/><rect x="6" y="3" width="4" height="12" rx="1"/><rect x="11" y="6" width="4" height="9" rx="1"/></svg>Leaderboard</button>
+<aside class="board" id="board" inert aria-label="Leaderboard">
+  <header><h2>Leaderboard</h2><button class="icon-btn" id="boardClose" aria-label="Close leaderboard"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
+  <div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-tab="0">Luckiest</button><button role="tab" aria-selected="false" data-tab="1">Senders</button><button role="tab" aria-selected="false" data-tab="2">Grabbers</button></div>
+  <p class="note-line" id="tabNote"></p>
+  <ol id="ranks" role="tabpanel"></ol>
+  <p class="sample">Sample data</p>
+</aside>
+<aside class="purse" id="purse" inert aria-label="Wallet">
+  <header><h2>Wallet</h2><button class="icon-btn" id="purseClose" aria-label="Close wallet"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
+  <div class="bal"><span id="bal2">0.000</span><small>QOR</small></div>
+  <p class="net">Testnet QOR</p>
+  <div class="acts"><button data-pane="dep" aria-expanded="false">Deposit</button><button data-pane="wd" aria-expanded="false">Withdraw</button><button data-pane="key" aria-expanded="false">Export</button></div>
+  <div class="pane" id="dep" hidden><span class="lbl">Your address</span><div class="addr"><code id="addr">0x4F2a9c1D7e83B05a61c2E9d4f7A0b3C8e5D1f926</code><button class="icon-btn" data-copy="addr" aria-label="Copy address"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div><p class="hint">Send testnet QOR here from any wallet. It shows up in a few seconds.</p></div>
+  <form class="pane" id="wd" hidden><label class="lbl" for="wdTo">To address</label><input id="wdTo" placeholder="0x…" autocomplete="off" spellcheck="false"><label class="lbl" for="wdAmt">Amount</label><div class="amt"><input id="wdAmt" inputmode="decimal" placeholder="0.000"><button type="button" id="wdMax">Max</button></div><p class="hint" id="wdMsg"></p><button class="go" type="submit">Withdraw</button></form>
+  <div class="pane" id="key" hidden><p class="hint">Anyone with this key controls the wallet. Keep it somewhere safe and never share it.</p><div class="addr"><code id="pk" class="blur">0x8c1e0f7b2a94d6e35c08f1a7b9d24e6c3f5a0b18d7e29c46f1b3a85d0e7c92f4</code><button class="icon-btn" data-copy="pk" aria-label="Copy key"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg></button></div><button class="go ghost" type="button" id="reveal">Show key</button></div>
+  <p class="warn" id="warn"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.6"/><path d="M8 7.2v4"/><circle cx="8" cy="4.9" r=".55" fill="currentColor" stroke="none"/></svg><span>This wallet lives only in this browser. Export the key to keep it.</span><button class="warn-x" id="warnX" aria-label="Dismiss"><svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></p>
+  <div id="sentBox" hidden><h3>Your packets</h3><ol id="sent"></ol></div>
+  <h3>Your grabs</h3><ol id="mine"><li class="empty">None yet. Tap a packet to grab a share.</li></ol>
+</aside>
+<form class="make" id="make" inert aria-label="Drop a packet" novalidate>
+  <header><h2>Drop a packet</h2><button type="button" class="icon-btn" id="makeClose" aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
+  <label class="lbl" for="mkAmt">Amount</label>
+  <div class="amt"><input id="mkAmt" inputmode="decimal" value="1.000" autocomplete="off"><span class="unit">QOR</span></div>
+  <div class="quick"><button type="button" data-q="0.5">0.5</button><button type="button" data-q="1">1</button><button type="button" data-q="2">2</button><button type="button" data-q="5">5</button></div>
+  <p class="hint" id="mkBal"></p>
+  <button type="button" class="need" id="mkNeed" hidden></button>
+  <label class="lbl" for="mkNote">Note</label>
+  <div class="ask"><input id="mkNote" maxlength="48" placeholder="Say something to whoever finds it" autocomplete="off"><button type="button" id="noteNext" aria-label="Another note"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="3"/><circle cx="6.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="6.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="9" cy="9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
+  <span class="lbl">Ends in</span>
+  <div class="seg" id="mkEnds"><button type="button" aria-pressed="false">15 min</button><button type="button" aria-pressed="false">1 h</button><button type="button" aria-pressed="false">6 h</button><button type="button" aria-pressed="true">24 h</button></div>
+  <span class="lbl">Lock</span>
+  <div class="seg" id="mkLock"><button type="button" aria-pressed="true">None</button><button type="button" aria-pressed="false">Riddle</button><button type="button" aria-pressed="false">Maths</button><button type="button" aria-pressed="false">Emoji</button></div>
+  <div id="mkQ" hidden>
+    <div class="tpl" id="tpl"><span id="tplQ"></span><small id="tplA"></small><button type="button" id="tplNext" aria-label="Another one"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="3"/><circle cx="6.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="6.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="9" cy="9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
+    <button type="button" class="own" id="ownToggle" aria-expanded="false"><span>Write your own</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3"/></svg></button>
+    <div id="own" hidden>
+    <div class="ask"><input id="mkAsk" placeholder="Your question" autocomplete="off"><button type="button" id="emojiBtn" aria-label="Pick emoji" aria-expanded="false" hidden><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="9" cy="9" r="7.2"/><path d="M6 10.6c.8 1.1 1.8 1.6 3 1.6s2.2-.5 3-1.6"/><circle cx="6.6" cy="7.2" r=".7" fill="currentColor" stroke="none"/><circle cx="11.4" cy="7.2" r=".7" fill="currentColor" stroke="none"/></svg></button></div>
+    <div class="picker" id="picker" hidden></div>
+    <input id="mkAns" placeholder="The answer" autocomplete="off">
+    <p class="hint">Answers are checked without caring about capitals or spaces.</p>
+    </div>
+  </div>
+  <p class="hint">Each grab takes a random 5 to 30% of what is left.</p>
+  <p class="hint bad" id="mkMsg"></p>
+  <button class="hang" type="submit">Drop packet</button>
+</form>
+<button class="drop" id="drop" aria-label="Drop a packet" aria-expanded="false" aria-controls="make"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M15 4v22M4 15h22"/></svg></button>
+<aside class="sheet" hidden>
+  <div class="env">
+    <div class="motif" aria-hidden="true"><svg viewBox="-50 -50 100 100"><path fill="currentColor" d="M0.0 -46.0L4.7 -45.0L8.9 -42.0L12.1 -37.3L14.0 -31.5L14.5 -25.1L13.5 -18.6L19.4 -21.5L25.6 -23.1L31.8 -23.1L37.2 -21.5L41.3 -18.4L43.7 -14.2L44.2 -9.4L42.7 -4.5L39.3 -0.0L34.3 3.6L28.3 6.0L21.9 7.1L26.4 11.8L29.9 17.2L31.8 23.1L31.9 28.7L30.3 33.6L27.0 37.2L22.6 39.2L17.5 39.2L12.1 37.3L7.2 33.7L3.0 28.8L0.0 23.0L-3.0 28.8L-7.2 33.7L-12.1 37.3L-17.5 39.2L-22.6 39.2L-27.0 37.2L-30.3 33.6L-31.9 28.7L-31.8 23.1L-29.9 17.3L-26.4 11.8L-21.9 7.1L-28.3 6.0L-34.3 3.6L-39.3 0.0L-42.7 -4.5L-44.2 -9.4L-43.7 -14.2L-41.3 -18.4L-37.2 -21.5L-31.8 -23.1L-25.6 -23.1L-19.4 -21.5L-13.5 -18.6L-14.5 -25.1L-14.0 -31.5L-12.1 -37.3L-8.9 -42.0L-4.7 -45.0L-0.0 -46.0Z"/><circle r="7" fill="var(--red)"/></svg></div>
+    <button class="share icon-btn" id="share" aria-label="Copy a link to this packet"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.8 2.8 0 0 1 4 4L11 8.5M9 11.5l-1.2 1.2a2.8 2.8 0 0 1-4-4L5 7.5"/></svg></button>
+    <button class="close icon-btn" id="close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l10 10M12 2L2 12"/></svg></button>
+    <p class="from" id="from"></p>
+    <p class="note" id="note"></p>
+    <div class="lock" id="lock" hidden><span class="from" id="lockName"></span><p id="riddle"></p><input id="answer" placeholder="Your answer" autocomplete="off"><p class="ans-msg" id="ansMsg"></p></div>
+    <div>
+      <div class="facts">
+        <div><span>Left</span><b id="left"></b></div>
+        <div><span>Grabbed</span><b id="grabs"></b></div>
+        <div><span>Ends in</span><b id="ends"></b></div>
+        <div><span>Share</span><b>5 to 30%</b></div>
+      </div>
+      <button class="btn" id="grab" style="margin-top:18px">Grab a share</button>
+    </div>
+  </div>
+  <svg class="tassel" viewBox="0 0 40 120" aria-hidden="true"><path d="M20 0v38" stroke="currentColor" stroke-width="1.6"/><circle cx="20" cy="44" r="6" fill="currentColor"/><path d="M14 52h12l5 58H9z" fill="var(--tassel)"/><path d="M14 52h12" stroke="currentColor" stroke-width="3"/><path d="M15 60l-3 50M20 60v50M25 60l3 50" stroke="rgba(0,0,0,.18)" stroke-width="1"/></svg>
+</aside>
+<div class="draw" hidden>
+  <div class="readout">
+    <div class="big" id="big"></div>
+    <p class="sub" id="sub"></p>
+    <ol class="strip"><li id="s1">Sent</li><li class="sep" aria-hidden="true"></li><li id="s2">Drawing</li><li class="sep" aria-hidden="true"></li><li id="s3" class="paid">Paid</li></ol>
+  </div>
+  <button class="btn again" id="again" hidden>Back to the tree</button>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
 </html>
