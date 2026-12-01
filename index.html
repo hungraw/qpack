@@ -52,13 +52,12 @@ nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-
 .sound .on,.sound[aria-pressed=true] .off{display:none}.sound[aria-pressed=true] .on{display:inline}
 .feed{position:fixed;left:50%;bottom:40px;translate:-50% 0;max-width:min(560px,52vw);padding:7px 14px;border-radius:999px;background:color-mix(in oklab,var(--ground),transparent 25%);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-size:14px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .feed>span{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;animation:feedin .7s cubic-bezier(.16,1,.3,1)}
-.feed b{font-weight:500;color:var(--ink)}.feed .you{color:var(--credit)}.feed em{font-style:normal;color:var(--red)}
+.feed b{font-weight:500;color:var(--ink)}.feed .you{color:var(--credit)}
 @keyframes feedin{from{opacity:0;translate:0 8px}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .stats{position:fixed;right:36px;top:84px;display:flex;flex-direction:column;gap:14px;text-align:right;pointer-events:none}
 .stats b{display:block;font:400 38px/1 var(--display-family);font-variant-numeric:tabular-nums}
 .stats span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
-.stats .sample{font-size:11px;color:var(--faint)}
 .icon-btn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;cursor:pointer;border:1px solid currentColor;background:transparent;color:inherit;transition:background .2s,transform .2s cubic-bezier(.16,1,.3,1)}
 .icon-btn:hover{transform:rotate(90deg)}
 .board-toggle{position:fixed;left:36px;bottom:32px;display:flex;align-items:center;gap:10px;padding:11px 16px;border-radius:999px;border:var(--card-border);background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;box-shadow:var(--card-shadow)}
@@ -85,7 +84,7 @@ nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-
 .addr .icon-btn:hover{transform:none;background:color-mix(in oklab,var(--ink),transparent 92%)}
 .amt{display:flex;gap:6px}.amt input{flex:1}
 .amt button{height:42px;padding:0 12px;border-radius:6px;border:var(--field-border);background:var(--card);font:inherit;font-size:13px;color:var(--soft);cursor:pointer}
-.hint{margin:8px 0 0;font-size:12px;line-height:1.45;color:var(--soft)}.hint.bad{color:var(--red)}.hint.ok,.hint .ok{color:var(--credit)}
+.hint{margin:8px 0 0;font-size:12px;line-height:1.45;color:var(--soft)}.hint.bad{color:var(--red)}.hint.ok{color:var(--credit)}
 .go{width:100%;margin-top:10px;padding:10px;border:0;border-radius:8px;background:var(--ink);color:var(--card);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .go.ghost{background:none;color:var(--ink);border:1px solid color-mix(in oklab,var(--ink),transparent 75%)}
 .warn svg{flex:none;margin-top:1px}.warn span{flex:1}.warn[hidden]{display:none}
@@ -107,7 +106,6 @@ nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-
 .purse li{grid-template-columns:1fr auto}.purse li.you{color:var(--credit)}.purse li em{align-self:start;font-style:normal;font-size:12px;padding:2px 7px;border-radius:6px;background:var(--credit-tint)}.purse li small{display:block;font-size:12px;color:var(--faint)}
 #sent em{background:color-mix(in oklab,var(--ink),transparent 92%);color:var(--soft)}
 .purse .bal .plus{position:static;display:inline-block;vertical-align:middle;margin:0 0 0 12px;font:600 13px/1.4 var(--ui)}
-.board .sample,.purse .sample{margin-top:16px;font-size:11px;color:var(--faint)}
 .drop{position:fixed;right:36px;bottom:32px;width:72px;height:72px;border-radius:50%;border:var(--drop-border);background:var(--red);color:var(--on-red);display:grid;place-items:center;cursor:pointer;box-shadow:var(--drop-shadow);transition:transform .25s cubic-bezier(.16,1,.3,1)}
 .drop:hover{transform:scale(1.06)}
 .drop svg{transition:rotate .35s cubic-bezier(.16,1,.3,1)}.drop[aria-expanded=true] svg{rotate:45deg}
@@ -141,7 +139,7 @@ nav a{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-
 .make .hint:empty{display:none}
 .need{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:8px;padding:9px 12px;border:0;border-radius:8px;background:color-mix(in oklab,var(--red),transparent 90%);color:color-mix(in oklab,var(--red),var(--ink) 30%);font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .need[hidden]{display:none}
-.need:hover{background:color-mix(in oklab,var(--red),transparent 84%)}.need b{font-weight:600;white-space:nowrap}
+.need:hover{background:color-mix(in oklab,var(--red),transparent 84%)}
 .hang{width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;background:var(--red);color:var(--on-red);font:inherit;font-size:15px;font-weight:600;cursor:pointer;box-shadow:var(--drop-shadow);transition:transform .2s cubic-bezier(.16,1,.3,1)}
 .hang:hover{transform:translateY(-1px)}
 .fly{position:fixed;z-index:9;left:0;top:0;width:28px;height:38px;border-radius:4px;background:linear-gradient(160deg,color-mix(in oklab,var(--red),#fff 12%),var(--red));box-shadow:inset 0 9px 0 -8px var(--gold),0 8px 20px -6px rgba(120,0,20,.5);pointer-events:none}
@@ -246,7 +244,7 @@ body.no-gl.picked .plain{opacity:.3;transition:opacity .4s}
   .tag{top:58px;width:88vw}
   .powered{top:84px}
   .stats{top:150px;right:auto;left:50%;translate:-50% 0;flex-direction:row;gap:26px;text-align:center;white-space:nowrap;animation-name:rise-c}
-  .stats b{font-size:26px}.stats span{display:block;font-size:11px;letter-spacing:.08em;white-space:normal;max-width:12ch;margin:4px auto 0}.stats .sample{display:none}
+  .stats b{font-size:26px}.stats span{display:block;font-size:11px;letter-spacing:.08em;white-space:normal;max-width:12ch;margin:4px auto 0}
   .drop{right:18px;bottom:24px;width:62px;height:62px}
   .make{left:12px;right:12px;width:auto;bottom:100px}
   .toast{left:12px;right:12px;bottom:100px;justify-content:space-between}
@@ -310,7 +308,7 @@ body{background:linear-gradient(#aeb9c0,#d4d8d6 55%,#dcdcd6)}
   <div class="amt"><input id="mkAmt" inputmode="decimal" value="1.000" autocomplete="off"><span class="unit">QOR</span></div>
   <div class="quick"><button type="button" data-q="0.5">0.5</button><button type="button" data-q="1">1</button><button type="button" data-q="2">2</button><button type="button" data-q="5">5</button></div>
   <p class="hint" id="mkBal"></p>
-  <button type="button" class="need" id="mkNeed" hidden></button>
+  <button type="button" class="need" id="mkNeed" aria-label="Open wallet to deposit" hidden></button>
   <label class="lbl" for="mkNote">Note</label>
   <div class="ask"><input id="mkNote" maxlength="48" placeholder="Say something to whoever finds it" autocomplete="off"><button type="button" id="noteNext" aria-label="Another note"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="3"/><circle cx="6.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="6.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="9" cy="9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
   <span class="lbl">Ends in</span>
@@ -321,7 +319,7 @@ body{background:linear-gradient(#aeb9c0,#d4d8d6 55%,#dcdcd6)}
     <div class="tpl" id="tpl"><span id="tplQ"></span><small id="tplA"></small><button type="button" id="tplNext" aria-label="Another one"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="2.5" width="13" height="13" rx="3"/><circle cx="6.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="11.5" cy="6.5" r=".9" fill="currentColor" stroke="none"/><circle cx="6.5" cy="11.5" r=".9" fill="currentColor" stroke="none"/><circle cx="9" cy="9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
     <button type="button" class="own" id="ownToggle" aria-expanded="false"><span>Write your own</span><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3"/></svg></button>
     <div id="own" hidden>
-    <div class="ask"><input id="mkAsk" placeholder="Your question" autocomplete="off"><button type="button" id="emojiBtn" aria-label="Pick emoji" aria-expanded="false" hidden><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="9" cy="9" r="7.2"/><path d="M6 10.6c.8 1.1 1.8 1.6 3 1.6s2.2-.5 3-1.6"/><circle cx="6.6" cy="7.2" r=".7" fill="currentColor" stroke="none"/><circle cx="11.4" cy="7.2" r=".7" fill="currentColor" stroke="none"/></svg></button></div>
+    <div class="ask"><input id="mkAsk" maxlength="120" placeholder="Your question" autocomplete="off"><button type="button" id="emojiBtn" aria-label="Pick emoji" aria-expanded="false" hidden><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="9" cy="9" r="7.2"/><path d="M6 10.6c.8 1.1 1.8 1.6 3 1.6s2.2-.5 3-1.6"/><circle cx="6.6" cy="7.2" r=".7" fill="currentColor" stroke="none"/><circle cx="11.4" cy="7.2" r=".7" fill="currentColor" stroke="none"/></svg></button></div>
     <div class="picker" id="picker" hidden></div>
     <input id="mkAns" placeholder="The answer" autocomplete="off">
     <p class="hint">Answers are checked without caring about capitals or spaces.</p>
@@ -350,7 +348,7 @@ body{background:linear-gradient(#aeb9c0,#d4d8d6 55%,#dcdcd6)}
       <button class="btn" id="grab" style="margin-top:18px">Grab a share</button>
     </div>
   </div>
-  <svg class="tassel" viewBox="0 0 40 120" aria-hidden="true"><path d="M20 0v38" stroke="currentColor" stroke-width="1.6"/><circle cx="20" cy="44" r="6" fill="currentColor"/><path d="M14 52h12l5 58H9z" fill="var(--tassel)"/><path d="M14 52h12" stroke="currentColor" stroke-width="3"/><path d="M15 60l-3 50M20 60v50M25 60l3 50" stroke="rgba(0,0,0,.18)" stroke-width="1"/></svg>
+  <svg class="tassel" viewBox="0 0 40 120" aria-hidden="true"><path d="M20 0v38" stroke="currentColor" stroke-width="1.6"/><circle cx="20" cy="44" r="6" fill="currentColor"/><path d="M14 52h12l5 58H9z" fill="var(--red)"/><path d="M14 52h12" stroke="currentColor" stroke-width="3"/><path d="M15 60l-3 50M20 60v50M25 60l3 50" stroke="rgba(0,0,0,.18)" stroke-width="1"/></svg>
 </aside>
 <div class="draw" hidden>
   <div class="readout">

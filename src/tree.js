@@ -20,7 +20,7 @@ export function mountTree(canvas, S, onPick) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 1.5, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(dpr);
   const scene = new THREE.Scene();
-  if (S.fog) scene.fog = new THREE.Fog(S.fog, 7, 15);
+  scene.fog = new THREE.Fog(S.fog, 7, 15);
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
   const tree = new THREE.Group();
   scene.add(tree);
@@ -122,7 +122,7 @@ export function mountTree(canvas, S, onPick) {
   const count = spots.length * per;
   const flowerGeo = new THREE.ShapeGeometry(shape);
   const delays = new Float32Array(count);
-  const flowerMat = patch(S.material('#ffffff', S.petalGlow), 'bloom');
+  const flowerMat = patch(S.material('#ffffff'), 'bloom');
   flowerMat.side = THREE.DoubleSide;
   const flowers = new THREE.InstancedMesh(flowerGeo, flowerMat, count);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
@@ -146,11 +146,11 @@ export function mountTree(canvas, S, onPick) {
 
   // Ground: a painted meadow with a ragged edge, tufts of grass on crossed cards (no single blades), fallen petals.
   const GROUND = -3.4, MEADOW = 3.8;
-  const GRASS = S.grass ?? ['#6f8160', '#83946f', '#5f7152', '#9aa784'];
+  const GRASS = S.grass;
   const field = document.createElement('canvas');
   field.width = field.height = 1024;
   const fg = field.getContext('2d');
-  fg.fillStyle = S.field ?? '#8c9a7c';
+  fg.fillStyle = S.field;
   fg.fillRect(0, 0, 1024, 1024);
   fg.lineCap = 'round';
   for (let i = 0; i < 16000; i++) {
@@ -231,7 +231,7 @@ export function mountTree(canvas, S, onPick) {
   tree.add(fallen);
 
   // Small life: crickets hop in the grass, butterflies loop the crown, pollen drifts, birds cross now and then.
-  const critterMat = S.material(S.critter ?? '#3b4a2c');
+  const critterMat = S.material('#3b4a2c');
   const crickets = Array.from({ length: 8 }, () => {
     const c = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.035, 0.035), critterMat);
     const a = rnd() * 6.28, r = 0.6 + rnd() * 2.4;
@@ -252,14 +252,14 @@ export function mountTree(canvas, S, onPick) {
     tree.add(g);
     return g;
   };
-  const butterflies = (S.wings ?? ['#fff6df', '#f4dd8a', '#dfe6f4']).map((col) => flutter(col, 1.7));
+  const butterflies = ['#fff6df', '#f4dd8a', '#dfe6f4'].map((col) => flutter(col, 1.7));
   const MOTES = 90, moteGeo = new THREE.BufferGeometry(), motePos = new Float32Array(MOTES * 3), moteSeed = Array.from({ length: MOTES }, () => [rnd() * 6.28, 0.5 + rnd() * 4.5, rnd() * 5 - 3, rnd()]);
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-  const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(radial(S.mote ?? 'rgba(255,250,225,0.95)')), size: 0.07, transparent: true, depthWrite: false, opacity: 0.8 }));
+  const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(radial('rgba(255,250,225,0.95)')), size: 0.07, transparent: true, depthWrite: false, opacity: 0.8 }));
   motes.frustumCulled = false;
   tree.add(motes);
   const birdWing = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -0.08), new THREE.Vector3(0, 0, 0.09), new THREE.Vector3(0.42, 0, -0.04)]);
-  const birdMat = new THREE.MeshBasicMaterial({ color: S.bird ?? '#4a4f56', side: THREE.DoubleSide });
+  const birdMat = new THREE.MeshBasicMaterial({ color: '#4a4f56', side: THREE.DoubleSide });
   const birds = Array.from({ length: 3 }, () => {
     const g = new THREE.Group(), l = new THREE.Mesh(birdWing, birdMat), r = new THREE.Mesh(birdWing, birdMat);
     r.scale.x = -1;
@@ -328,9 +328,8 @@ export function mountTree(canvas, S, onPick) {
   }
 
   // Packets: one per slice of the crown all the way round, mixed shapes and sizes.
-  const glowTex = S.packetGlow ? new THREE.CanvasTexture(radial(S.packetGlow)) : null;
   const goldMat = S.material(S.gold);
-  const auraTex = S.aura ? new THREE.CanvasTexture(radial(S.aura)) : null;
+  const auraTex = new THREE.CanvasTexture(radial(S.aura));
   const lineMat = new THREE.MeshBasicMaterial({ color: S.gold });
   const n = S.packets.length;
   const pool = tips.filter((t) => t.p.y > -1.4 && t.p.y < 1.2 && Math.hypot(t.p.x, t.p.z) > 0.8);
@@ -360,7 +359,7 @@ export function mountTree(canvas, S, onPick) {
     const string = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -1, 0)]), new THREE.LineBasicMaterial({ color: S.string }));
     pivot.add(string);
     const body = new THREE.Group();
-    const redMat = S.material(S.red, data.sponsored ? S.sponsoredGlow : S.redGlow);
+    const redMat = S.material(S.red);
     redMat.transparent = true;
     const box = new THREE.Mesh(new RoundedBoxGeometry(W, H, 0.03, 2, 0.018), redMat);
     box.position.y = -H / 2;
@@ -394,21 +393,18 @@ export function mountTree(canvas, S, onPick) {
     if (tassel) {
       const knot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), goldMat);
       knot.position.y = -H - 0.04;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 10, 1, true), new THREE.MeshBasicMaterial({ color: S.tassel ?? S.red, side: THREE.DoubleSide }));
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 10, 1, true), new THREE.MeshBasicMaterial({ color: S.red, side: THREE.DoubleSide }));
       cone.position.y = -H - 0.12;
       body.add(knot, cone);
     }
     // A sponsored packet wears a soft gold aura; the slot keeps one ready and shows it when the packet is sponsored.
-    let aura = null;
-    if (glowTex || auraTex) {
-      aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTex ?? glowTex, transparent: true, depthWrite: false, blending: auraTex ? THREE.NormalBlending : THREE.AdditiveBlending }));
-      aura.scale.set(W * 3, H * 2.6, 1);
-      aura.position.set(0, -H / 2, -0.04);
-      aura.visible = !auraTex || !!data.sponsored;
-      body.add(aura);
-    }
+    const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTex, transparent: true, depthWrite: false }));
+    aura.scale.set(W * 3, H * 2.6, 1);
+    aura.position.set(0, -H / 2, -0.04);
+    aura.visible = !!data.sponsored;
+    body.add(aura);
     pivot.add(body);
-    pivot.userData = { data, look: { shape: i % SHAPES.length, w: W, h: H, style, tassel, sponsored: !!data.sponsored }, glowBase: redMat.emissive.clone(), aura, box, hit, body, string, h, tip: tip.p.clone(), face: Math.atan2(tip.p.x, tip.p.z), fallAt: data.gone ? -9 : null, phase: rnd() * 6, base: 1, drop: 2.3 + (i % 6) * 0.08 + rnd() * 0.3 };
+    pivot.userData = { data, look: { w: W, h: H, style, tassel }, glowBase: redMat.emissive.clone(), aura, box, hit, body, string, h, tip: tip.p.clone(), face: Math.atan2(tip.p.x, tip.p.z), fallAt: data.gone ? -9 : null, phase: rnd() * 6, base: 1, drop: 2.3 + (i % 6) * 0.08 + rnd() * 0.3 };
     hit.userData.packet = pivot;
     tree.add(pivot);
     packets.push(pivot);
@@ -421,7 +417,7 @@ export function mountTree(canvas, S, onPick) {
   petalGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(PETALS * 4).map(() => Math.random()), 4));
   const gust = { value: 0 };
   const petals = new THREE.Mesh(petalGeo, new THREE.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uGust: gust, uColor: { value: new THREE.Color(S.fallingPetal ?? S.petals[0]) }, uShow: { value: 0 } },
+    uniforms: { uTime: U.uTime, uGust: gust, uColor: { value: new THREE.Color(S.petals[0]) }, uShow: { value: 0 } },
     side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,
@@ -453,10 +449,9 @@ export function mountTree(canvas, S, onPick) {
   petals.frustumCulled = false;
   scene.add(petals);
 
-  // Grab effects. Additive light on dark grounds, plain gold on light ones so it still reads.
-  const blend = S.packetGlow ? THREE.AdditiveBlending : THREE.NormalBlending;
+  // Grab effects, in plain gold so they read on the light ground.
   const fx = (tex) => {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(tex), transparent: true, depthWrite: false, depthTest: false, fog: false, blending: blend, opacity: 0 }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(tex), transparent: true, depthWrite: false, depthTest: false, fog: false, opacity: 0 }));
     sp.renderOrder = 5;
     scene.add(sp);
     return sp;
@@ -474,7 +469,7 @@ export function mountTree(canvas, S, onPick) {
   sparkGeo.setAttribute('aSeed', new THREE.Float32BufferAttribute(Array.from({ length: SPARKS * 3 }, rnd), 3));
   const spark = { uAge: { value: -1 }, uOrigin: { value: new THREE.Vector3() }, uScale: { value: 400 }, uGold: { value: new THREE.Color(S.gold) } };
   const sparks = new THREE.Points(sparkGeo, new THREE.ShaderMaterial({
-    uniforms: spark, transparent: true, depthWrite: false, depthTest: false, blending: blend,
+    uniforms: spark, transparent: true, depthWrite: false, depthTest: false,
     vertexShader: `
       attribute vec3 aDir, aSeed;
       uniform float uAge, uScale; uniform vec3 uOrigin;
@@ -503,16 +498,8 @@ export function mountTree(canvas, S, onPick) {
   scene.add(sparks);
 
   scene.add(new THREE.HemisphereLight(S.sky, S.ground, S.hemi));
-  const sun = new THREE.DirectionalLight(S.sunColor ?? '#ffffff', S.sun);
+  const sun = new THREE.DirectionalLight('#ffffff', S.sun);
   scene.add(sun, sun.target);
-  // A backlight follows the camera round, so the rim light holds from every side.
-  const rim = S.rim ? new THREE.DirectionalLight(S.rim, S.rimPower) : null;
-  if (rim) scene.add(rim, rim.target);
-  const glow = S.backGlow ? new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(radial(S.backGlow)), transparent: true, depthWrite: false, fog: false })) : null;
-  if (glow) {
-    glow.scale.set(10, 10, 1);
-    scene.add(glow);
-  }
 
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.06, enablePan: false, enableZoom: false, rotateSpeed: 0.55, minPolarAngle: 1.5, maxPolarAngle: 1.5, autoRotate: !still, autoRotateSpeed: 0.35 });
@@ -562,6 +549,7 @@ export function mountTree(canvas, S, onPick) {
   addEventListener('resize', resize);
   resize();
 
+  const hot = new THREE.Color('#ff8a3c');
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3));
   const springDrop = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.cos(x * Math.PI * 2.5) * Math.exp(-x * 5.5));
   const clock = new THREE.Clock();
@@ -602,11 +590,9 @@ export function mountTree(canvas, S, onPick) {
     zoom += (zoomTo - zoom) * glide;
     camera.position.sub(controls.target).setLength(baseDist * zoom).add(controls.target);
     controls.update();
-    // Lights ride with the camera: key from the front left, rim from behind.
+    // The key light rides with the camera, from the front left.
     v.copy(camera.position).setY(0).normalize();
     sun.position.set(v.x * 5 - v.z * 3, 6, v.z * 5 + v.x * 3);
-    if (rim) rim.position.set(-v.x * 6, 3, -v.z * 6);
-    if (glow) glow.position.set(-v.x * 12 + v.z * 2.5, 1.6, -v.z * 12 - v.x * 2.5);
     for (const p of packets) {
       const d = p.userData;
       const a = still ? 1 : springDrop((t - d.drop) / 1.1);
@@ -672,7 +658,6 @@ export function mountTree(canvas, S, onPick) {
   renderer.setAnimationLoop(frame);
   document.addEventListener('visibilitychange', () => renderer.setAnimationLoop(document.hidden ? null : frame));
 
-  const hot = new THREE.Color(S.pulse ?? '#ff8a3c');
   function settle(emptied) {
     if (!grabbing) return;
     grabbing.userData.box.material.emissive.copy(grabbing.userData.glowBase);
@@ -730,25 +715,19 @@ export function mountTree(canvas, S, onPick) {
     update: (i, data) => {
       const d = packets[i].userData;
       d.data = data;
-      d.look.sponsored = !!data.sponsored;
-      if (d.aura && S.aura) d.aura.visible = !!data.sponsored;
+      d.aura.visible = !!data.sponsored;
     },
     ping: (i) => (packets[i].userData.pingAt = clock.elapsedTime),
     fall: (i) => (packets[i].userData.fallAt = clock.elapsedTime),
     // A fresh packet drops into an emptied slot.
     respawn: (i, data) => {
       const d = packets[i].userData;
-      if (data) d.data = data, (d.look.sponsored = !!data.sponsored);
-      if (d.aura && S.aura) d.aura.visible = !!d.data.sponsored;
+      d.data = data;
+      d.aura.visible = !!data.sponsored;
       d.fallAt = null;
       d.drop = clock.elapsedTime + 0.2;
       d.body.rotation.z = 0;
       d.box.material.opacity = 1;
-    },
-    celebrate: () => {
-      if (still) return;
-      gust.value = 1;
-      windTarget = 2.4;
     },
   };
 }

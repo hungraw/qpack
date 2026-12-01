@@ -4,14 +4,13 @@
 import {
   authorizeEvmDelegationMsg, deriveUnifiedAccount, fetchEvmDelegationConsent, fetchEvmWindow, generateMnemonic, openEvmWindowMsg,
 } from '@qorechain/sdk';
-import { encodeAbiParameters, keccak256, parseAbi, parseSignature, toBytes } from 'viem';
+import { keccak256, parseAbi, parseSignature, toBytes, zeroAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import dep from '../contracts/deployments/testnet.json';
-import { pub, REST, sendNative, sendQor, ensureKey, balanceOf, sleep } from './wallet.js';
-import { POT, relay, answerKey } from './pot.js';
+import { pub, REST, sendNative, sendQor, ensureKey, isKeyed, balanceOf, sleep } from './wallet.js';
+import { POT, relay, answerKey, hashOf } from './pot.js';
 
 const POT_ABI = parseAbi(['function packets(address) view returns (uint64 deadline, address lock)', 'function voucher(address) view returns (uint256)']);
-const NO_LOCK = '0x0000000000000000000000000000000000000000';
 // The Pot refuses a deadline more than 6 h 5 min away; the window must also outlast it by the sweep delay.
 const MAX_BLOCKS = 17_280;
 
@@ -26,28 +25,29 @@ export function newPacket({ gift, seconds, note, kind, question, answer, sender 
   return rec;
 }
 
-/** Runs (or resumes) every step; onStep(k) reports progress from 1 to 6. Returns the packet's 0x address. */
+/** Runs (or resumes) every step; onStep(k, address) reports progress from 1 to 6. Returns the packet's 0x address. */
 export async function seal(rec, me, onStep) {
   const pk = await deriveUnifiedAccount(rec.words);
   const key = privateKeyToAccount(pk.privateKey);
+  const step = (k) => onStep(k, pk.evm);
   const read = (fn) => pub.readContract({ address: POT, abi: POT_ABI, functionName: fn, args: [fn === 'voucher' ? me.evm : pk.evm] });
   const [code, [deadline]] = await Promise.all([pub.getCode({ address: pk.evm }), read('packets')]);
   if (deadline > 0n) return finish(rec, pk.evm);
 
-  onStep(1);
+  step(1);
   if (!code && (await balanceOf(pk.evm)) < rec.gift * 0.99) {
     await ensureKey(me);
     await sendQor(me, pk.cosmos, rec.gift);
   }
-  onStep(2);
+  step(2);
   if (!code) {
-    // On a resume the fees may already be partly spent, so only a fresh top-up is waited for.
-    const sent = await relay('fees', { packet: pk.evm }).then(() => true, (e) => { if (!/already/.test(e.message)) throw e; });
-    if (sent) await waitFor(async () => (await balanceOf(pk.evm)) > rec.gift + 0.2);
+    await relay('fees', { packet: pk.evm }).catch((e) => { if (!/already/.test(e.message)) throw e; });
+    // Once the key is registered the fees have landed and part is spent, so a resumed sealing skips the wait.
+    if (!(await isKeyed(pk))) await waitFor(async () => (await balanceOf(pk.evm)) > rec.gift + 0.2);
   }
-  onStep(3);
+  step(3);
   await ensureKey(pk);
-  onStep(4);
+  step(4);
   if (!code) {
     await sendNative(pk, [authorizeEvmDelegationMsg({ sender: pk.cosmos, delegate: dep.packetCode, blocks: 300 })]);
     const consent = await fetchEvmDelegationConsent({ rest: REST, address: pk.cosmos });
@@ -59,7 +59,7 @@ export async function seal(rec, me, onStep) {
     const { v, r, s } = parseSignature(await privateKeyToAccount(me.privateKey).sign({ hash: hashOf(['string', 'uint256', 'address', 'address'], ['qpack/sponsor', 9800n, POT, pk.evm]) }));
     await relay('sponsor', { packet: pk.evm, holder: me.evm, v: Number(v), r, s }).catch(() => {});
   }
-  onStep(5);
+  step(5);
   const win = await fetchEvmWindow({ rest: REST, address: pk.cosmos }).catch(() => null);
   if (!(win?.live ?? win?.window?.live)) {
     // Blocks come about every 1.4 s; counting them at 1.3 s keeps the window open past the deadline and the sweep.
@@ -67,9 +67,9 @@ export async function seal(rec, me, onStep) {
     const value = Math.ceil(((await balanceOf(pk.evm)) + 1) * 1e6);
     await sendNative(pk, [openEvmWindowMsg({ sender: pk.cosmos, blocks, maxTxs: 1000, maxValue: String(value) })]);
   }
-  onStep(6);
+  step(6);
   const end = BigInt(Math.floor(Date.now() / 1000) + rec.seconds);
-  const lock = rec.answer ? answerKey(pk.evm, rec.answer).address : NO_LOCK;
+  const lock = rec.answer ? answerKey(pk.evm, rec.answer).address : zeroAddress;
   const note = JSON.stringify({ n: rec.note, q: rec.question || undefined, k: rec.kind || undefined, f: rec.sender });
   const h = hashOf(['string', 'uint256', 'address', 'address', 'uint64', 'address', 'bytes32'], ['qpack/drop', 9800n, POT, pk.evm, end, lock, keccak256(toBytes(note))]);
   const { v, r, s } = parseSignature(await key.sign({ hash: h }));
@@ -77,8 +77,6 @@ export async function seal(rec, me, onStep) {
   await pub.waitForTransactionReceipt({ hash: tx });
   return finish(rec, pk.evm);
 }
-
-const hashOf = (types, values) => keccak256(encodeAbiParameters(types.map((type) => ({ type })), values));
 
 function finish(rec, addr) {
   save(load().filter((x) => x.words !== rec.words));

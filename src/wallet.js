@@ -57,8 +57,8 @@ export const isKeyed = async (a) => (await (await sdk()).fetchPqcStatus({ rest: 
 
 /** Every account registers its ML-DSA key once, with a classical tx, before any hybrid one. */
 export async function ensureKey(a) {
-  const { fetchPqcStatus, signProofOfPossession, buildRegisterPqcKeyMsg } = await sdk();
-  if ((await fetchPqcStatus({ rest: REST, address: a.cosmos })).registered) return null;
+  const { signProofOfPossession, buildRegisterPqcKeyMsg } = await sdk();
+  if (await isKeyed(a)) return null;
   const proofOfPossession = signProofOfPossession({ chainId: CHAIN_ID, account: a.cosmos, keypair: a.pqc });
   const m = buildRegisterPqcKeyMsg(a.cosmos, { pqcKeypair: a.pqc, ecdsaPubkey: hexToBytes(a.publicKey), proofOfPossession });
   return sendNative(a, [m], { signMode: 'classical' });

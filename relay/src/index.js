@@ -14,7 +14,6 @@ const POT_ABI = parseAbi([
   'function grab(address packet, address grabber, uint8 v, bytes32 r, bytes32 s) payable returns (uint256)',
   'function sponsor(address packet, address holder, uint8 v, bytes32 r, bytes32 s)',
   'function packets(address) view returns (uint64 deadline, address lock)',
-  'function CALLBACK_GAS() view returns (uint32)',
   'event Dropped(address indexed packet, uint64 deadline, address lock, string note)',
 ]);
 const QTUMD_ABI = parseAbi(['function quote(uint32) view returns (uint256)']);
@@ -85,7 +84,8 @@ export class Relay extends DurableObject {
     if (code || info[0] !== 0n) throw new Error('packet already set up');
     if (await this.ctx.storage.get(`fees:${packet}`)) throw new Error('fees already sent');
     await this.ctx.storage.put(`fees:${packet}`, Date.now());
-    return this.send(packet, '0x', GAS.fees, SETUP_FEES);
+    // A send that never went out must not block the packet for good.
+    return this.send(packet, '0x', GAS.fees, SETUP_FEES).catch(async (e) => { await this.ctx.storage.delete(`fees:${packet}`); throw e; });
   }
 
   async install(authorization) {
