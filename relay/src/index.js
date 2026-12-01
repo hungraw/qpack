@@ -14,7 +14,6 @@ const POT_ABI = parseAbi([
   'function grab(address packet, address grabber, uint8 v, bytes32 r, bytes32 s) payable returns (uint256)',
   'function sponsor(address packet, address holder, uint8 v, bytes32 r, bytes32 s)',
   'function packets(address) view returns (uint64 deadline, address lock)',
-  'function CALLBACK_GAS() view returns (uint32)',
   'event Dropped(address indexed packet, uint64 deadline, address lock, string note)',
 ]);
 const QTUMD_ABI = parseAbi(['function quote(uint32) view returns (uint256)']);
