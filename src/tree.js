@@ -510,7 +510,7 @@ export function mountTree(canvas, S, onPick) {
 
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
   const home = new THREE.Vector3(0, 0.6, 0), goal = home.clone(), wp = new THREE.Vector3();
-  let baseDist = 16.5, zoom = 1, zoomTo = 1, grabbing = null, grabAt = 0, popAt = null;
+  let baseDist = 16.5, zoom = 1, zoomTo = 1, userZoom = 1, grabbing = null, grabAt = 0, popAt = null;
   let hover = null, focus = null, focusAz = null, windTarget = 1, lastMove = [0, 0, 0], down = null;
   function pick(ev) {
     const r = canvas.getBoundingClientRect();
@@ -524,8 +524,31 @@ export function mountTree(canvas, S, onPick) {
     hover = hit ? hit.object.userData.packet : null;
     canvas.style.cursor = hover ? 'pointer' : 'grab';
   }
+  // Scroll or pinch to move in and out; a packet's close-up and the way back keep their own zoom.
+  const zoomBy = (k) => {
+    if (!controls.enabled) return;
+    zoomTo = userZoom = Math.min(1.35, Math.max(0.62, userZoom * k));
+  };
+  canvas.addEventListener('wheel', (ev) => (ev.preventDefault(), zoomBy(Math.exp(ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)))), { passive: false });
+  const touches = new Map();
+  let pinch = 0;
+  const gap = () => { const [a, b] = [...touches.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  canvas.addEventListener('pointermove', (ev) => {
+    if (!touches.has(ev.pointerId)) return;
+    touches.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    if (touches.size === 2 && pinch) zoomBy(pinch / (pinch = gap()));
+  });
+  const lift = (ev) => (touches.delete(ev.pointerId), (pinch = 0));
+  canvas.addEventListener('pointerup', lift);
+  canvas.addEventListener('pointercancel', lift);
   canvas.addEventListener('pointermove', pick);
-  canvas.addEventListener('pointerdown', (ev) => (down = [ev.clientX, ev.clientY]));
+  canvas.addEventListener('pointerdown', (ev) => {
+    down = [ev.clientX, ev.clientY];
+    if (ev.pointerType !== 'touch') return;
+    touches.set(ev.pointerId, down);
+    // Two fingers make a pinch, never a tap.
+    if (touches.size === 2) (pinch = gap()), (down = null);
+  });
   canvas.addEventListener('pointerup', (ev) => {
     // A drag turns the tree; only a tap picks a packet.
     if (!down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 6) return;
@@ -589,6 +612,8 @@ export function mountTree(canvas, S, onPick) {
     controls.target.lerp(goal, glide);
     zoom += (zoomTo - zoom) * glide;
     camera.position.sub(controls.target).setLength(baseDist * zoom).add(controls.target);
+    // Zoomed out, the fog moves back too, so the tree never sinks into it.
+    if (scene.fog) [scene.fog.near, scene.fog.far] = [baseDist * Math.max(zoom, 1) - 3, baseDist * Math.max(zoom, 1) + 6];
     controls.update();
     // The key light rides with the camera, from the front left.
     v.copy(camera.position).setY(0).normalize();
@@ -694,7 +719,7 @@ export function mountTree(canvas, S, onPick) {
     reset: (emptied) => {
       settle(emptied);
       focus = null;
-      zoomTo = 1;
+      zoomTo = userZoom;
       goal.copy(home);
       controls.enabled = true;
       controls.autoRotate = !still;
