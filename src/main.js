@@ -263,8 +263,7 @@ function land(amt) {
 }
 const sheet = document.querySelector('.sheet'), draw = document.querySelector('.draw');
 let current = null, currentIndex = null;
-document.documentElement.style.setProperty('--gold', STYLE.gold);
-document.documentElement.style.setProperty('--tassel', STYLE.tassel ?? STYLE.red);
+const reflow = (el) => { el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; };
 function pickCard(p, i, look) {
   current = p;
   currentIndex = i;
@@ -274,8 +273,7 @@ function pickCard(p, i, look) {
   sheet.className = `sheet style-${look.style}${wide ? ' wide' : ''}${look.tassel ? ' has-tassel' : ''}${p.sponsored ? ' sponsored' : ''}`;
   sheet.style.setProperty('--w', `${Math.round(wide ? 450 : 250 + look.w * 290)}px`);
   sheet.style.setProperty('--r', (look.h / look.w).toFixed(2));
-  const env = sheet.querySelector('.env');
-  env.style.animation = 'none'; env.offsetWidth; env.style.animation = '';
+  reflow(sheet.querySelector('.env'));
   $('from').textContent = `From ${p.from}`;
   $('lockName').textContent = p.lockName ?? 'Lock';
   $('note').textContent = p.note;
@@ -303,7 +301,7 @@ function plainView() {
   ol.onclick = (e) => { const b = e.target.closest('button'); if (b) pickCard(PACKETS[+b.dataset.i], +b.dataset.i, look); };
   plainList();
   const noop = () => {};
-  return { grab: noop, reveal: noop, reset: noop, setFocus: noop, ping: noop, fall: noop, respawn: noop, celebrate: noop, pick: (i) => pickCard(PACKETS[i], i, look), screenPos: () => ({ x: innerWidth / 2, y: innerHeight / 3 }) };
+  return { grab: noop, reveal: noop, reset: noop, setFocus: noop, ping: noop, fall: noop, respawn: noop, pick: (i) => pickCard(PACKETS[i], i, look), screenPos: () => ({ x: innerWidth / 2, y: innerHeight / 3 }) };
 }
 let view;
 try { if (location.search.includes('nogl')) throw 0; view = mountTree($('scene'), { ...STYLE, packets: PACKETS }, pickCard); } catch { view = plainView(); }
@@ -323,7 +321,6 @@ const shake = () => {
   box.classList.remove('wrong'); box.offsetWidth; box.classList.add('wrong');
   $('ansMsg').textContent = 'Not quite. Try again.';
 };
-const reflow = (el) => { el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; };
 // Grab: the relay sends it, Qtum'd draws the share, and the Pot pays it straight from the packet's own wallet.
 $('grab').onclick = async () => {
   const packet = current, i = currentIndex, answer = $('answer').value, before = packet.left;
@@ -454,7 +451,7 @@ $('emojiBtn').onclick = () => { const open = $('picker').hidden; $('picker').hid
 // Drop a packet: a short form, then the packet drops onto a free branch.
 // Short of QOR: one line says how much more, and it opens the wallet on Deposit.
 // Sent: the tree turns to the free branch, a packet flies up from the + and drops in, then a note confirms it.
-function dropped(slot, amt) {
+function dropped(slot) {
   view.setFocus(slot);
   play('pop', 0.3);
   setTimeout(() => {
@@ -476,21 +473,20 @@ function dropped(slot, amt) {
     };
   }, 900);
 }
-function toast(html, slot) {
+function toast(html, addr) {
   document.querySelector('.toast')?.remove();
   const t = Object.assign(document.createElement('div'), { className: 'toast', role: 'status' });
-  t.innerHTML = html + (slot == null ? '' : '<button type="button">Copy link</button>');
-  if (slot != null) t.querySelector('button').onclick = (e) => { navigator.clipboard?.writeText(`${location.origin}${location.pathname}#p=${slot}`); e.target.textContent = 'Copied'; };
+  t.innerHTML = html + (addr ? '<button type="button">Copy link</button>' : '');
+  if (addr) t.querySelector('button').onclick = (e) => { navigator.clipboard?.writeText(`${location.origin}${location.pathname}#p=${addr}`); e.target.textContent = 'Copied'; };
   document.body.append(t);
   setTimeout(() => t.classList.add('out'), 6000);
   setTimeout(() => t.remove(), 6600);
 }
 const balLine = () => {
-  const amt = parseFloat($('mkAmt').value) || 0, short = amt - spendable();
-  $('mkBal').textContent = short > 1e-9 ? '' : `Balance ${balance.toFixed(3)} QOR`;
-  $('mkNeed').hidden = !(short > 1e-9);
-  $('mkNeed').innerHTML = `<span>Deposit ${+short.toFixed(3)} QOR or more to send</span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h8M7.5 3.5L11 7l-3.5 3.5"/></svg>`;
-  $('mkNeed').setAttribute('aria-label', 'Open wallet to deposit');
+  const amt = parseFloat($('mkAmt').value) || 0, need = amt - spendable();
+  $('mkBal').textContent = need > 1e-9 ? '' : `Balance ${balance.toFixed(3)} QOR`;
+  $('mkNeed').hidden = !(need > 1e-9);
+  $('mkNeed').innerHTML = `<span>Deposit ${+need.toFixed(3)} QOR or more to send</span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h8M7.5 3.5L11 7l-3.5 3.5"/></svg>`;
 };
 const openDeposit = () => {
   setMake(false);
@@ -525,7 +521,7 @@ make.onsubmit = (e) => {
   e.preventDefault();
   const amt = parseFloat($('mkAmt').value), lock = pressed('mkLock'), msg = $('mkMsg');
   const ask = $('mkAsk').value.trim(), ans = $('mkAns').value.trim();
-  const slot = PACKETS.findIndex((p) => p.gone && !p.sealing);
+  const slot = PACKETS.findIndex((p) => p.gone);
   if (!me) return;
   if (!(amt >= 0.01)) return (msg.textContent = 'Put in at least 0.01 QOR.');
   if (amt > spendable() + 1e-9) return openDeposit();
@@ -534,7 +530,7 @@ make.onsubmit = (e) => {
   const note = $('mkNote').value.trim() || 'Good luck.';
   const rec = newPacket({ gift: amt, seconds: SECONDS[pressed('mkEnds')], note, kind: lock === 'None' ? null : lock, question: lock === 'None' ? null : ask, answer: lock === 'None' ? null : ans, sender: me.evm });
   PACKETS[slot] = { sealing: true, from: 'You', note, left: amt, grabs: 0, ends: '' };
-  dropped(slot, amt);
+  dropped(slot);
   sealing(rec, slot);
   const w = $('wallet');
   w.querySelector('.plus')?.remove();
@@ -593,7 +589,7 @@ async function update() {
   }
   const open = [...pot.packets.values()].filter((p) => !p.closed && !slotOf.has(p.addr)).sort((a, b) => b.left - a.left);
   for (const p of open) {
-    const i = PACKETS.findIndex((x) => x.gone && !x.sealing);
+    const i = PACKETS.findIndex((x) => x.gone);
     if (i < 0) break;
     PACKETS[i] = p;
     slotOf.set(p.addr, i);
@@ -610,7 +606,7 @@ async function update() {
   }
   // Packets left half-sealed by a closed tab carry on.
   if (first) for (const rec of unsealed()) {
-    const i = PACKETS.findIndex((x) => x.gone && !x.sealing);
+    const i = PACKETS.findIndex((x) => x.gone);
     if (i < 0) break;
     PACKETS[i] = { sealing: true, from: 'You', note: rec.note, left: rec.gift, grabs: 0, ends: '' };
     view.respawn(i, PACKETS[i]);
