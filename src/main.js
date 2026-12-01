@@ -556,6 +556,7 @@ async function sealing(rec, slot) {
   try {
     // The slot is claimed as soon as the address is known, so a refresh never hangs the packet twice.
     const addr = await seal(rec, me, (k, a) => (sealNote(k), slotOf.set(a, slot)));
+    keyed = true;
     // Already hanging elsewhere (registered before this tab last closed): that branch keeps it.
     const at = slotOf.get(addr);
     if (at != null && at !== slot) (PACKETS[slot] = empty()), view.fall(slot), (slot = at);
