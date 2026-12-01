@@ -27,7 +27,8 @@ export function endsIn(deadline) {
   if (s <= 0) return 'ended';
   if (s < 60) return `${Math.ceil(s)} s`;
   if (s < 3600) return `${Math.ceil(s / 60)} min`;
-  return `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+  const m = Math.round(s / 60);
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
 /** Everything known about the Pot, kept up to date by sync(). */
