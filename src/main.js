@@ -71,7 +71,6 @@ $('purseClose').onclick = () => setPurse(false);
 const panes = document.querySelectorAll('.acts button');
 panes.forEach((b) => (b.onclick = async () => {
   if (b.dataset.pane !== 'key' && !qxAddr && !(await connect())) return;
-  if (b.dataset.pane === 'wd') wdNote();
   const open = b.getAttribute('aria-expanded') !== 'true';
   panes.forEach((o) => { o.setAttribute('aria-expanded', o === b && open); $(o.dataset.pane).hidden = !(o === b && open); });
 }));
@@ -90,8 +89,6 @@ $('reveal').onclick = () => { const k = $('pk').classList.toggle('blur'); $('rev
 // A send pays its own fee, plus a one-off fee the first time to register the wallet's post-quantum key.
 let keyed = false;
 const spendable = () => Math.max(0, Math.floor((balance - feeOf(SEND_GAS) - (keyed ? 0 : feeOf(KEY_GAS))) * 1000) / 1000);
-// Said before the first send, so the one-off key fee is no surprise.
-const wdNote = () => { const m = $('wdMsg'); if (m.textContent && !m.dataset.note) return; m.className = 'hint'; m.dataset.note = keyed ? '' : '1'; m.textContent = keyed ? '' : `Your first send also registers this wallet's post-quantum key: a one-off ${feeOf(KEY_GAS).toFixed(3)} QOR, then ${feeOf(SEND_GAS).toFixed(4)} QOR per send.`; };
 // From the top-up click until the QOR lands, the balance shows it is waiting.
 let waitTimer;
 const waiting = (on) => { document.body.classList.toggle('waiting', on); clearTimeout(waitTimer); if (on) waitTimer = setTimeout(() => waiting(false), 90_000); };
