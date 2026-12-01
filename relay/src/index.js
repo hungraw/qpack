@@ -25,6 +25,8 @@ const GAS = { fees: 30_000n, install: 120_000n, register: 200_000n, sponsor: 120
 const WINDOW = { blocks: 17_280, maxTxs: 1000, maxValue: '60000000' };
 const WINDOW_LOW = { txs: 50, value: 5_000_000n, blocks: 300 };
 const SWEEP_DELAY = 60;
+const LOG_SPAN = 8000;
+const LOGS = new Map();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The bot keeps one packet open: 2 QOR for 6 h, with the next one sealed before the current one runs low.
 const BOT = { gift: parseEther('2'), fees: parseEther('0.3'), seconds: 6 * 3600, lead: 15 * 60, low: parseEther('0.3') };
@@ -41,6 +43,21 @@ export class Relay extends DurableObject {
     this.client = createPublicClient({ chain: chainOf(env), transport: http(env.RPC_URL, { batch: true, fetchOptions: { headers: { 'User-Agent': 'qpack-relay' } } }) });
     this.queue = Promise.resolve();
     this.nonce = null;
+  }
+
+  /** The Pot's logs for one finished 8,000-block range, read from the chain once and kept: old blocks never change. */
+  async logs(from) {
+    const key = `logs:${from}`, hit = await this.ctx.storage.get(key);
+    if (hit) return hit;
+    const hx = (n) => `0x${n.toString(16)}`;
+    const out = await (await fetch(this.env.RPC_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'User-Agent': 'qpack-relay' }, body: JSON.stringify([
+      { jsonrpc: '2.0', id: 0, method: 'eth_blockNumber' },
+      { jsonrpc: '2.0', id: 1, method: 'eth_getLogs', params: [{ address: this.env.POT, fromBlock: hx(from), toBlock: hx(from + LOG_SPAN - 1) }] },
+    ]) })).json();
+    const [head, logs] = [0, 1].map((id) => out.find?.((r) => r.id === id)?.result);
+    if (!head || !Array.isArray(logs) || Number(head) < from + LOG_SPAN + 10) throw new Error('range not finished');
+    await this.ctx.storage.put(key, logs);
+    return logs;
   }
 
   serial(fn) {
@@ -213,6 +230,17 @@ export default {
       if (request.method !== 'GET' && !isBroadcast) return json({ error: 'not allowed' }, 405);
       const res = await fetch(target, { method: request.method, headers: { 'content-type': 'application/json' }, body: isBroadcast ? await request.text() : undefined });
       return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', ...CORS } });
+    }
+    if (url.pathname === '/logs' && request.method === 'GET') {
+      const from = Number(url.searchParams.get('from'));
+      if (!Number.isSafeInteger(from) || from % LOG_SPAN || from < Number(env.DEPLOY_BLOCK) - LOG_SPAN) return json({ error: 'bad range' }, 400);
+      try {
+        // Each edge copy of the Worker keeps the ranges it has served, so most reads never reach the Durable Object.
+        if (!LOGS.has(from)) LOGS.set(from, JSON.stringify(await relay(env).logs(from)));
+        return new Response(LOGS.get(from), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=31536000, immutable', ...CORS } });
+      } catch (e) {
+        return json({ error: e.message }, 400);
+      }
     }
     const route = ROUTES[url.pathname.slice(1)];
     if (!route || request.method !== 'POST') return json({ error: 'not found' }, 404);

@@ -9,7 +9,9 @@ const TOPICS = NAMES.map(keccak);
 const NO_LOCK = `0x${'0'.repeat(40)}`;
 const hx = (n) => `0x${n.toString(16)}`;
 const pad = (a) => `0x${a.slice(2).toLowerCase().padStart(64, '0')}`;
-const logs = (fromBlock, toBlock, topics = [TOPICS]) => rpc('eth_getLogs', [{ address: POT, fromBlock: hx(fromBlock), toBlock: hx(toBlock), topics }]).then((l) => l.map(decode));
+const scan = (fromBlock, toBlock) => rpc('eth_getLogs', [{ address: POT, fromBlock: hx(fromBlock), toBlock: hx(toBlock), topics: [TOPICS] }]);
+// Finished 8,000-block ranges come from the relay, which keeps them; only the newest range is scanned on the chain.
+const stored = (s) => fetch(`${RELAY}/logs?from=${s}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('not stored'))));
 
 // The Pot's four events, decoded by hand: every field is a 32-byte word, and the note is the one string.
 function decode(l) {
@@ -72,15 +74,18 @@ function apply(log, me) {
   }
 }
 
-async function read(from, to, me) {
-  const ranges = [];
-  for (let f = from; f <= to; f += SPAN) ranges.push([f, f + SPAN - 1n < to ? f + SPAN - 1n : to]);
-  const batches = await Promise.all(ranges.map(([f, t]) => logs(f, t)));
-  for (const log of batches.flat()) apply(log, me);
+async function read(from, to, head, me) {
+  if (from > to) return;
+  const parts = [];
+  for (let s = from - (from % SPAN); s <= to; s += SPAN) {
+    const e = s + SPAN - 1n;
+    parts.push(e + 20n <= head ? stored(s).catch(() => scan(s, e)) : scan(s > from ? s : from, e < to ? e : to));
+  }
+  for (const l of (await Promise.all(parts)).flat()) if (BigInt(l.blockNumber) >= from && BigInt(l.blockNumber) <= to) apply(decode(l), me);
 }
 
 /** Reads new events since the last call, then the balance of every packet still open. Returns the new Paid events.
- * The first call reads only recent blocks, so the tree fills fast; later calls fill in older history a piece at a time. */
+ * The first call reads only recent blocks, so the tree fills fast; the next one fills in the older history. */
 export async function sync(me) {
   const firstCall = pot.head === null;
   // The page asks for the head block before this code has loaded.
@@ -90,18 +95,17 @@ export async function sync(me) {
     pot.full = pot.tail === FIRST;
   }
   const before = pot.paid.length;
-  await read(pot.head, head, me);
+  await read(pot.head, head, head, me);
   pot.head = head + 1n;
   const fresh = pot.paid.slice(before);
   if (!firstCall && pot.tail > FIRST) {
-    const from = pot.tail - 5n * SPAN > FIRST ? pot.tail - 5n * SPAN : FIRST;
-    await read(from, pot.tail - 1n, me);
-    pot.tail = from;
+    await read(FIRST, pot.tail - 1n, head, me);
+    pot.tail = FIRST;
     const waiting = orphans;
     orphans = [];
     for (const log of waiting) apply(log, me);
     pot.paid.sort((x, y) => Number(x.block - y.block));
-    pot.full = pot.tail === FIRST;
+    pot.full = true;
   }
   const now = Date.now() / 1000;
   // A packet is over at its deadline or once it is down to dust.
