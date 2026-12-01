@@ -17,6 +17,11 @@ export function loadSigner(module) {
       if (!n) throw new Error('ML-DSA signing failed');
       return io().slice(OUT, OUT + n);
     },
+    /** The ML-DSA-87 public key for a seed. */
+    mldsaPublic(seed) {
+      io().set(seed, 0);
+      return io().slice(OUT, OUT + w.mldsa_public());
+    },
     /** r | s | recovery id over a 32-byte digest. */
     ecdsaSign(key, digest) {
       const m = io();

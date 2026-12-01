@@ -8,12 +8,13 @@ Built for the Quantum Pass category of [Build Before Q-Day](https://build.qorech
 
 ## How it plays
 
-- **Drop a packet.** Fund it from QoreX, pick how long it stays open (10 minutes, 1 hour or 6 hours), and optionally lock it.
-- **Grab.** Each grab takes 5 to 30% of what is left, drawn by [Qtum'd](https://github.com/hungraw/qtum) about 8 seconds later. Early grabbers tend to get more.
-- **Locks.** Password, riddle, maths, emoji rebus or hidden word. Locks are a fun guard, not security.
-- **Sponsored packets.** Every grab has a 1 in 10 chance of a sponsored next packet, worth a random amount up to 10% of the common pot.
-- **Leaderboard.** Biggest single grab, most grabbed, most given.
-- One grab per wallet per packet. No sign-in: your wallet lives in the browser.
+- **Grab.** Tap a packet on the tree. Each grab takes 5 to 30% of what is left, drawn by [Qtum'd](https://github.com/hungraw/qtum) and paid about 8 seconds later. Early grabbers tend to get more. Grabbing costs nothing: the relay pays the fees.
+- **Drop a packet.** Put in some QOR, pick how long it stays open (15 minutes, 1 hour or 6 hours), add a note and optionally a lock. Sealing takes about a minute; the packet hangs dim until it is open.
+- **Locks.** A riddle, a sum or an emoji rebus, from a ready list or your own. Answers ignore capitals and spaces. Locks are a fun guard, not security.
+- **Sponsored packets.** Every grab has a 1 in 10 chance of a voucher worth up to 10% of the common pot, which tops up your next packet. It hangs with a soft gold aura.
+- **Leaderboard.** Biggest single grab, most QOR given out, most grabs.
+- **Wallet.** No sign-in: your wallet is made in the browser from 24 words, which you can export. Deposit by sending testnet QOR to its address, or with **Deposit from QoreX**.
+- One grab per wallet per packet. A bot keeps one 2 QOR packet open, so there is always something to grab.
 
 ## What makes it QoreChain
 
@@ -29,9 +30,9 @@ A packet is not a deposit in a contract. Each packet is its own wallet, and the 
 | Requirement | Where |
 | --- | --- |
 | Started from `create-qorechain-dapp` (fullstack-web) | first commit |
-| Connects QoreX | funding a packet |
-| Hybrid-signed transaction | the QoreX funding send |
-| Deployed on testnet | addresses below (to come) |
+| Connects QoreX | Deposit from QoreX in the wallet (`window.qorex.native.signAndBroadcast`) |
+| Hybrid-signed transaction | every send from the browser wallet and every packet's own setup is signed with secp256k1 and ML-DSA-87; QoreX deposits are hybrid-signed by QoreX |
+| Deployed on testnet | Pot `0x13f6aa83e2d869f7c59fb3e35c167d2d8c26a3a6`, Packet code `0x7348F1C0B9ffcd4DF31AbdbfD10306dEB41C3Cf3`, relay `0x530A025664B1C04985866e86a3efccC27ae3E200` |
 
 ## Status
 

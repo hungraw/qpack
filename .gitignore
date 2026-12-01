@@ -15,3 +15,4 @@ relay/.dev.vars*
 .impeccable/shots/
 .impeccable/decision.json
 .impeccable/config.local.json
+relay/signer/target/

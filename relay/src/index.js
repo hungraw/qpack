@@ -1,8 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
-import { createPublicClient, defineChain, encodeFunctionData, getAddress, http, isAddress, parseAbi, parseEther } from 'viem';
-import { recoverAuthorizationAddress } from 'viem/utils';
+import { bytesToHex, createPublicClient, defineChain, encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes, http, isAddress, keccak256, parseAbi, parseEther, toBytes } from 'viem';
+import { hashAuthorization, recoverAuthorizationAddress } from 'viem/utils';
 import { privateKeyToAccount } from 'viem/accounts';
-import { openEvmWindowMsg } from '@qorechain/sdk';
+import {
+  authorizeEvmDelegationMsg, buildRegisterPqcKeyMsg, fetchEvmDelegationConsent, fetchEvmWindow, fetchPqcStatus, hexToBech32, openEvmWindowMsg, proofOfPossessionSignBytes,
+} from '@qorechain/sdk';
 import { loadSigner } from './signer.js';
 import { sendHybrid, windowStatus } from './hybrid.js';
 import signerWasm from './signer.wasm';
@@ -25,6 +27,10 @@ const WINDOW = { blocks: 17_280, maxTxs: 1000, maxValue: '60000000' };
 const WINDOW_LOW = { txs: 50, value: 5_000_000n, blocks: 300 };
 const SWEEP_DELAY = 60;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The bot keeps one packet open: 2 QOR for 6 h, with the next one sealed before the current one runs low.
+const BOT = { gift: parseEther('2'), fees: parseEther('0.3'), seconds: 6 * 3600, lead: 15 * 60, low: parseEther('0.3') };
+const BOT_NOTES = ['There is always one open.', 'Fresh one, help yourself.', 'Another for the tree.', 'From the bot, with blossoms.', 'Take a bit, leave a bit.'];
+const NO_LOCK = '0x0000000000000000000000000000000000000000';
 
 const chainOf = (env) => defineChain({ id: 9800, name: 'QoreChain testnet', nativeCurrency: { name: 'QOR', symbol: 'QOR', decimals: 18 }, rpcUrls: { default: { http: [env.RPC_URL] } } });
 
@@ -114,6 +120,56 @@ export class Relay extends DurableObject {
       await this.ctx.storage.delete(k);
     }
     await this.renewWindow();
+    await this.botStep().catch((e) => console.log('bot', e.shortMessage ?? e.message));
+  }
+
+  /** One step of sealing the bot's next packet per tick; each step checks the chain, so a failed one is simply retried. */
+  async botStep() {
+    const open = await this.ctx.storage.get('bot:open');
+    const now = Math.floor(Date.now() / 1000);
+    if (open && open.deadline - now > BOT.lead && (await this.client.getBalance({ address: open.evm })) > BOT.low) return;
+    let b = await this.ctx.storage.get('bot:next');
+    if (!b) {
+      const rand = () => bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+      const key = rand(), evm = privateKeyToAccount(key).address;
+      b = { key, seed: rand(), evm, cosmos: hexToBech32(evm, 'qor') };
+      await this.ctx.storage.put('bot:next', b);
+    }
+    const rest = this.env.REST_URL, signer = loadSigner(signerWasm), who = { cosmos: b.cosmos, key: b.key, seed: b.seed };
+    const sign = (digest) => { const x = signer.ecdsaSign(hexToBytes(b.key), hexToBytes(digest)); return { r: bytesToHex(x.slice(0, 32)), s: bytesToHex(x.slice(32, 64)), yParity: x[64] }; };
+    const [balance, code] = await Promise.all([this.client.getBalance({ address: b.evm }), this.client.getCode({ address: b.evm })]);
+    if (!b.funded) {
+      await this.send(b.evm, '0x', GAS.fees, BOT.gift + BOT.fees);
+      return this.ctx.storage.put('bot:next', { ...b, funded: true });
+    }
+    if (balance < BOT.gift) return;
+    if (!(await fetchPqcStatus({ rest, address: b.cosmos })).registered) {
+      const seed = hexToBytes(b.seed), publicKey = signer.mldsaPublic(seed);
+      const pop = signer.mldsaSign(seed, proofOfPossessionSignBytes({ chainId: 'qorechain-diana', account: b.cosmos, publicKey }));
+      const m = buildRegisterPqcKeyMsg(b.cosmos, { pqcKeypair: { publicKey }, ecdsaPubkey: signer.publicKey(hexToBytes(b.key)), proofOfPossession: pop });
+      return sendHybrid(this.env, signer, who, [m], 400_000, true);
+    }
+    if (!code) {
+      const consent = await fetchEvmDelegationConsent({ rest, address: b.cosmos });
+      if (!consent.live) return sendHybrid(this.env, signer, who, [authorizeEvmDelegationMsg({ sender: b.cosmos, delegate: this.env.PACKET_CODE, blocks: 300 })]);
+      const auth = { address: this.env.PACKET_CODE, chainId: 9800, nonce: Number(consent.nonce) };
+      return this.install({ ...auth, ...sign(hashAuthorization({ contractAddress: auth.address, chainId: auth.chainId, nonce: auth.nonce })) });
+    }
+    const win = await fetchEvmWindow({ rest, address: b.cosmos });
+    if (!(win.live ?? win.window?.live)) {
+      const blocks = Math.min(17_280, Math.ceil((BOT.seconds + 600) / 1.3));
+      return sendHybrid(this.env, signer, who, [openEvmWindowMsg({ sender: b.cosmos, blocks, maxTxs: 1000, maxValue: String(Number(balance / 10n ** 12n) + 1_000_000) })]);
+    }
+    const deadline = BigInt(now + BOT.seconds);
+    const note = JSON.stringify({ n: BOT_NOTES[Math.floor(Math.random() * BOT_NOTES.length)], f: this.account.address });
+    const h = keccak256(encodeAbiParameters(
+      [{ type: 'string' }, { type: 'uint256' }, { type: 'address' }, { type: 'address' }, { type: 'uint64' }, { type: 'address' }, { type: 'bytes32' }],
+      ['qpack/drop', 9800n, this.env.POT, b.evm, deadline, NO_LOCK, keccak256(toBytes(note))],
+    ));
+    const { r, s, yParity } = sign(h);
+    await this.call(this.env.POT, encodeFunctionData({ abi: POT_ABI, functionName: 'register', args: [b.evm, deadline, NO_LOCK, note, 27 + yParity, r, s] }), GAS.register);
+    await this.ctx.storage.put('bot:open', { evm: b.evm, deadline: Number(deadline) });
+    await this.ctx.storage.delete('bot:next');
   }
 
   async renewWindow() {

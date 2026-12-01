@@ -330,6 +330,7 @@ export function mountTree(canvas, S, onPick) {
   // Packets: one per slice of the crown all the way round, mixed shapes and sizes.
   const glowTex = S.packetGlow ? new THREE.CanvasTexture(radial(S.packetGlow)) : null;
   const goldMat = S.material(S.gold);
+  const auraTex = S.aura ? new THREE.CanvasTexture(radial(S.aura)) : null;
   const lineMat = new THREE.MeshBasicMaterial({ color: S.gold });
   const n = S.packets.length;
   const pool = tips.filter((t) => t.p.y > -1.4 && t.p.y < 1.2 && Math.hypot(t.p.x, t.p.z) > 0.8);
@@ -397,14 +398,17 @@ export function mountTree(canvas, S, onPick) {
       cone.position.y = -H - 0.12;
       body.add(knot, cone);
     }
-    if (glowTex || (data.sponsored && S.aura)) {
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: data.sponsored && S.aura ? new THREE.CanvasTexture(radial(S.aura)) : glowTex, transparent: true, depthWrite: false, blending: glowTex ? THREE.AdditiveBlending : THREE.NormalBlending }));
-      halo.scale.set(W * 3, H * 2.6, 1);
-      halo.position.set(0, -H / 2, -0.04);
-      body.add(halo);
+    // A sponsored packet wears a soft gold aura; the slot keeps one ready and shows it when the packet is sponsored.
+    let aura = null;
+    if (glowTex || auraTex) {
+      aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: auraTex ?? glowTex, transparent: true, depthWrite: false, blending: auraTex ? THREE.NormalBlending : THREE.AdditiveBlending }));
+      aura.scale.set(W * 3, H * 2.6, 1);
+      aura.position.set(0, -H / 2, -0.04);
+      aura.visible = !auraTex || !!data.sponsored;
+      body.add(aura);
     }
     pivot.add(body);
-    pivot.userData = { data, look: { shape: i % SHAPES.length, w: W, h: H, style, tassel, sponsored: !!data.sponsored }, glowBase: redMat.emissive.clone(), box, hit, body, string, h, tip: tip.p.clone(), face: Math.atan2(tip.p.x, tip.p.z), fallAt: data.gone ? -9 : null, phase: rnd() * 6, base: 1, drop: 2.3 + (i % 6) * 0.08 + rnd() * 0.3 };
+    pivot.userData = { data, look: { shape: i % SHAPES.length, w: W, h: H, style, tassel, sponsored: !!data.sponsored }, glowBase: redMat.emissive.clone(), aura, box, hit, body, string, h, tip: tip.p.clone(), face: Math.atan2(tip.p.x, tip.p.z), fallAt: data.gone ? -9 : null, phase: rnd() * 6, base: 1, drop: 2.3 + (i % 6) * 0.08 + rnd() * 0.3 };
     hit.userData.packet = pivot;
     tree.add(pivot);
     packets.push(pivot);
@@ -723,13 +727,19 @@ export function mountTree(canvas, S, onPick) {
     },
     pick: (i) => onPick(packets[i].userData.data, i, packets[i].userData.look),
     // New numbers for the packet already hanging there, without dropping it in again.
-    update: (i, data) => (packets[i].userData.data = data),
+    update: (i, data) => {
+      const d = packets[i].userData;
+      d.data = data;
+      d.look.sponsored = !!data.sponsored;
+      if (d.aura && S.aura) d.aura.visible = !!data.sponsored;
+    },
     ping: (i) => (packets[i].userData.pingAt = clock.elapsedTime),
     fall: (i) => (packets[i].userData.fallAt = clock.elapsedTime),
     // A fresh packet drops into an emptied slot.
     respawn: (i, data) => {
       const d = packets[i].userData;
-      if (data) d.data = data;
+      if (data) d.data = data, (d.look.sponsored = !!data.sponsored);
+      if (d.aura && S.aura) d.aura.visible = !!d.data.sponsored;
       d.fallAt = null;
       d.drop = clock.elapsedTime + 0.2;
       d.body.rotation.z = 0;

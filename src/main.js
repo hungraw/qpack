@@ -277,7 +277,7 @@ function pickCard(p, i, look) {
   const env = sheet.querySelector('.env');
   env.style.animation = 'none'; env.offsetWidth; env.style.animation = '';
   $('from').textContent = `From ${p.from}`;
-  $('lockName').textContent = p.lockName ?? /[0-9] times|minus|plus/.test(p.lock ?? '') ? 'Maths lock' : /Emoji/.test(p.lock ?? '') ? 'Emoji lock' : 'Riddle lock';
+  $('lockName').textContent = p.lockName ?? 'Lock';
   $('note').textContent = p.note;
   $('left').textContent = `${p.left.toFixed(3)} QOR`;
   $('grabs').textContent = p.grabs;
@@ -560,7 +560,8 @@ async function sealing(rec, slot) {
   try {
     const addr = await seal(rec, me, sealNote);
     slotOf.set(addr, slot);
-    await refresh();
+    // The RPC can lag a block or two behind the relay's receipt.
+    for (let k = 0; k < 8 && PACKETS[slot].sealing; k++) await refresh(), PACKETS[slot].sealing && (await sleep(1500));
     view.ping(slot);
     play('land', 0.4);
     toast(`<span><b>Packet dropped</b>${rec.gift.toFixed(3)} QOR is on the tree</span>`, addr);
@@ -574,8 +575,10 @@ async function sealing(rec, slot) {
 // The tree follows the chain: open packets drop onto free branches, ended ones fall off, and payouts show in the feed.
 const slotOf = new Map();
 const paidLine = (x) => `<b>${who(x.grabber)}</b> grabbed ${x.amount.toFixed(3)} QOR from ${pot.packets.get(x.packet)?.from ?? 'a packet'}`;
-let first = true;
-async function refresh() {
+let first = true, running = null;
+// One refresh at a time, so the same events are never counted twice.
+const refresh = () => (running ??= update().finally(() => (running = null)));
+async function update() {
   const paid = await sync(me.evm).catch(() => null);
   if (!paid) return;
   // On the first load, wait until the tree has grown before hanging anything.

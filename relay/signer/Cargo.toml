@@ -1,0 +1,20 @@
+[package]
+name = "qpack-signer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+fips204 = { version = "=0.4.6", default-features = false, features = ["ml-dsa-87"] }
+k256 = { version = "=0.13.4", default-features = false, features = ["ecdsa"] }
+sha3 = { version = "=0.10.8", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

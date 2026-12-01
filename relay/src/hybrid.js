@@ -8,8 +8,9 @@ import { PubKey } from 'cosmjs-types/cosmos/crypto/secp256k1/keys';
 
 const CHAIN_ID = 'qorechain-diana';
 
-/** who = { cosmos, key (hex secp256k1), seed (hex ML-DSA seed) }. Returns the tx hash, or throws with the chain's log. */
-export async function sendHybrid(env, signer, who, messages, gas = 600_000) {
+/** who = { cosmos, key (hex secp256k1), seed (hex ML-DSA seed) }. Returns the tx hash, or throws with the chain's log.
+ * classical leaves out the ML-DSA layer: only for registering the account's ML-DSA key. */
+export async function sendHybrid(env, signer, who, messages, gas = 600_000, classical = false) {
   const { account } = await (await fetch(`${env.REST_URL}/cosmos/auth/v1beta1/accounts/${who.cosmos}`)).json();
   const key = hexToBytes(who.key);
   const anys = messages.map((m) => qorechainRegistry().encodeAsAny(m));
@@ -21,9 +22,8 @@ export async function sendHybrid(env, signer, who, messages, gas = 600_000) {
     }),
   ).finish();
   const unsigned = TxBody.encode(TxBody.fromPartial({ messages: anys })).finish();
-  const pqc = signer.mldsaSign(hexToBytes(who.seed), hybridSignBytes('v2', CHAIN_ID, unsigned, authInfoBytes));
-  const extension = encodeHybridExtension(buildHybridSignatureExtension({ algorithmId: AlgorithmDilithium5, signature: pqc }));
-  const bodyBytes = TxBody.encode(TxBody.fromPartial({ messages: anys, extensionOptions: [extension] })).finish();
+  const extension = classical ? null : encodeHybridExtension(buildHybridSignatureExtension({ algorithmId: AlgorithmDilithium5, signature: signer.mldsaSign(hexToBytes(who.seed), hybridSignBytes('v2', CHAIN_ID, unsigned, authInfoBytes)) }));
+  const bodyBytes = classical ? unsigned : TxBody.encode(TxBody.fromPartial({ messages: anys, extensionOptions: [extension] })).finish();
   const signDoc = SignDoc.encode(SignDoc.fromPartial({ bodyBytes, authInfoBytes, chainId: CHAIN_ID, accountNumber: BigInt(account.account_number) })).finish();
   const signature = signer.ecdsaSign(key, keccak256(signDoc, 'bytes')).slice(0, 64);
   const tx = TxRaw.encode(TxRaw.fromPartial({ bodyBytes, authInfoBytes, signatures: [signature] })).finish();
