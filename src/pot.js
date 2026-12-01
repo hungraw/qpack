@@ -103,7 +103,8 @@ export async function grab(p, grabber, answer) {
 /** Waits for Qtum'd's draw to pay this grab. */
 export async function paidTo(packet, grabber, fromBlock) {
   for (let i = 0; i < 40; i++) {
-    const [ev] = await pub.getLogs({ address: POT, event: EVENTS[2], args: { packet, grabber }, fromBlock });
+    // A failed query is tried again: the RPC head can lag behind the grab's receipt.
+    const [ev] = await pub.getLogs({ address: POT, event: EVENTS[2], args: { packet, grabber }, fromBlock }).catch(() => []);
     if (ev) return { amount: Number(formatEther(ev.args.amount)), ok: ev.args.ok, won: Number(formatEther(ev.args.won)) };
     await sleep(1500);
   }
