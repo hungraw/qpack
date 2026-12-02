@@ -8,7 +8,7 @@ Built for the Quantum Pass category of [Build Before Q-Day](https://build.qorech
 
 [![Qpack](docs/media/cover.png)](docs/media/qpack.mp4)
 
-[Watch the 69-second video](docs/media/qpack.mp4): a real grab and a real drop on testnet, then how a packet is sealed.
+[Watch the 64-second video](docs/media/qpack.mp4): a real grab and a real drop on testnet, then how a packet is sealed.
 
 ## How it plays
 
