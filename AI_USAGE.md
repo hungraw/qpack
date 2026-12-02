@@ -7,7 +7,7 @@ I built Qpack alone, with Claude Code (Anthropic, Opus models) as the coding age
 - **Rules before code.** The agent works from my own instructions file: small code, very few comments, few tests that each catch a real bug, testnet only, never commit keys. So every session starts from the same bar.
 - **Test the mechanic on chain first.** Before any design, I had the agent try the whole packet idea on testnet with throwaway accounts: EIP-7702 delegation, an EVM window that caps what can leave, a Qtum'd callback paying out through that window, and a sweep after the deadline. Only after that worked live did we build the app.
 - **Design from live previews, not descriptions.** Every look was picked from 2 to 3 live HTML previews of the real 3D tree, then refined over 13 rounds of my corrections.
-- **Separate agents to check.** One Opus agent audited the app and found 9 bugs, which I verified before the fixes went in.
+- **Separate agents to check.** One Opus agent audited the app and found 9 bugs, which I verified before the fixes went in. Another gave a second opinion on the video before its last polish.
 
 ## Where I steered it
 
@@ -42,8 +42,8 @@ I built Qpack alone, with Claude Code (Anthropic, Opus models) as the coding age
 - The idea, every design decision and what ships.
 - All logins, wallet approvals, deploys and QCAI runs. Keys stay in local files the AI never commits.
 - The final wording on screen and in the docs.
-- The video: the AI built it in code, and I decided the cuts and the sound.
+- The video: the AI filmed the live site frame by frame and built the rest in code, and I picked the voice and decided every cut, zoom, caption and effect, over eight rounds of feedback.
 
 ## Tools
 
-Claude Code, QCAI, ElevenLabs (sound effects), Foundry, three.js, viem, `@qorechain/sdk`, Cloudflare Pages and Workers, Remotion.
+Claude Code, QCAI, ElevenLabs (site sound effects, video voice), Foundry, three.js, viem, `@qorechain/sdk`, Cloudflare Pages and Workers, Remotion.
